@@ -899,7 +899,7 @@ export default function CaseWorkspace({
                 </button>
               ))}
           </div>
-          <div className="card-body">
+          <div className={`card-body${activeTab === "overview" && canViewOverview ? " case-overview" : ""}`}>
             {activeTab === "overview" && canViewOverview && (
               <>
                 {(!isAuthorityRole(role) || authorityHasPendingRequest) &&
@@ -917,270 +917,287 @@ export default function CaseWorkspace({
                       </Button>
                     </div>
                   )}
-                <div className="facts">
-                  <Fact
-                    label="Вид обращения"
-                    value={c.appealType ?? TYPES[c.type]}
-                  />
-                  <Fact label="Номер обращения в системе" value={c.id} />
-                  {!isAuthorityRole(role) && !isCommission && <Fact label="Язык обращения" value={c.appealLanguage === "kk" ? "Казахский" : c.appealLanguage === "ru" ? "Русский" : "Не указан"} />}
-                  <Fact
-                    label={applicantNameFieldLabel(appealLanguage(c))}
-                    value={c.org}
-                  />
-                  <Fact
-                    label={
-                      c.applicantIdentifierType
-                        ? `${applicantIdentifierType(c)} заявителя`
-                        : hasSeparateAuditObject
-                          ? "БИН/ИИН заявителя"
-                          : "БИН/ИИН"
-                    }
-                    value={c.bin}
-                  />
-                  {c.applicantIdentifierType && (
-                    <Fact
-                      label="Тип идентификатора заявителя"
-                      value={c.applicantIdentifierType}
-                    />
-                  )}
-                  <Fact
-                    label="Номер возражения, жалобы, заявления"
-                    value={c.appealNumber}
-                  />
-                  <Fact
-                    label="Дата возражения, жалобы, заявления"
-                    value={formatDate(c.appealDate)}
-                  />
-                  <Fact label="Местонахождение" value={c.address} />
-                  {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} />}
-                  <Fact label="Представитель" value={c.applicant} />
-                  {supportsRepresentativeConfirmation && (
-                    <Fact
-                      label="Заявитель является представителем объекта аудита"
-                      value={
-                        agendaDetails?.applicantIsAuditObjectRepresentative
-                          ? "Да"
-                          : "Нет"
-                      }
-                      wide
-                    />
-                  )}
-                  {powerOfAttorney && (
-                    <Fact
-                      label="Доверенность"
-                      value={
-                        powerOfAttorney.dataUrl ? (
-                          <a
-                            href={powerOfAttorney.dataUrl}
-                            download={
+                <section className="case-info-section" aria-labelledby="appeal-details-heading">
+                  <header className="case-info-section-header">
+                    <h3 id="appeal-details-heading">Сведения об обращении</h3>
+                  </header>
+                  <div className="case-info-section-body">
+                    <div className="facts case-overview-metadata">
+                      <Fact
+                        label="Вид обращения"
+                        value={c.appealType ?? TYPES[c.type]}
+                      />
+                      <Fact label="Номер обращения в системе" value={c.id} />
+                      {!isAuthorityRole(role) && !isCommission && <Fact label="Язык обращения" value={c.appealLanguage === "kk" ? "Казахский" : c.appealLanguage === "ru" ? "Русский" : "Не указан"} />}
+                      <Fact
+                        label="Портал/цифровая система, по которой поступило обращение"
+                        value={c.channel}
+                        wide
+                      />
+                      <Fact
+                        label="Номер возражения, жалобы, заявления"
+                        value={c.appealNumber}
+                      />
+                      <Fact
+                        label="Дата возражения, жалобы, заявления"
+                        value={formatDate(c.appealDate)}
+                      />
+                      <Fact
+                        label="Дата получения документа"
+                        value={formatDate(c.document.received)}
+                      />
+                    </div>
+                  </div>
+                </section>
+                <section className="case-info-section" aria-labelledby="appeal-general-heading">
+                  <header className="case-info-section-header">
+                    <h3 id="appeal-general-heading">Общая информация</h3>
+                  </header>
+                  <div className="case-info-section-body">
+                    <div className="facts case-overview-general">
+                      <Fact
+                        label={applicantNameFieldLabel(appealLanguage(c))}
+                        value={c.org}
+                        wide
+                      />
+                      <Fact
+                        label={
+                          c.applicantIdentifierType
+                            ? `${applicantIdentifierType(c)} заявителя`
+                            : hasSeparateAuditObject
+                              ? "БИН/ИИН заявителя"
+                              : "БИН/ИИН"
+                        }
+                        value={c.bin}
+                      />
+                      {c.applicantIdentifierType && (
+                        <Fact
+                          label="Тип идентификатора заявителя"
+                          value={c.applicantIdentifierType}
+                        />
+                      )}
+                      <Fact label="Местонахождение" value={c.address} />
+                      {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} />}
+                      <Fact label="Представитель" value={c.applicant} />
+                      {supportsRepresentativeConfirmation && (
+                        <Fact
+                          label="Заявитель является представителем объекта аудита"
+                          value={
+                            agendaDetails?.applicantIsAuditObjectRepresentative
+                              ? "Да"
+                              : "Нет"
+                          }
+                          wide
+                        />
+                      )}
+                      {powerOfAttorney && (
+                        <Fact
+                          label="Доверенность"
+                          value={
+                            powerOfAttorney.dataUrl ? (
+                              <a
+                                href={powerOfAttorney.dataUrl}
+                                download={
+                                  powerOfAttorney.filename || powerOfAttorney.name
+                                }
+                              >
+                                {powerOfAttorney.filename || powerOfAttorney.name}
+                              </a>
+                            ) : (
                               powerOfAttorney.filename || powerOfAttorney.name
-                            }
-                          >
-                            {powerOfAttorney.filename || powerOfAttorney.name}
-                          </a>
-                        ) : (
-                          powerOfAttorney.filename || powerOfAttorney.name
-                        )
-                      }
-                      wide
-                    />
-                  )}
-                  {!isActionComplaint && (
-                    <Fact
-                      label="Орган аудита (КВГА/ДВГА)"
-                      value={c.issuer}
-                      wide
-                    />
-                  )}
-                  <Fact
-                    label="Дата получения документа"
-                    value={formatDate(c.document.received)}
-                  />
-                  <Fact
-                    label="Портал/цифровая система, по которой поступило обращение"
-                    value={c.channel}
-                    wide
-                  />
-                  {!isActionComplaint && c.document.number && (
-                    <Fact
-                      label={`Номер: ${c.document.name}`}
-                      value={c.document.number}
-                    />
-                  )}
-                  {!isActionComplaint && c.document.number && (
-                    <Fact
-                      label={`Дата: ${c.document.name}`}
-                      value={formatDate(c.document.date)}
-                    />
-                  )}
-                  {actionAppealAuthorities.flatMap((item, index) => [
-                    <Fact
-                      key={`action-issuer-${index}`}
-                      label={`Орган аудита (КВГА/ДВГА) ${index + 1}`}
-                      value={item.issuer}
-                      wide
-                    />,
-                    <Fact
-                      key={`action-number-${index}`}
-                      label={`Номер первичного обращения в ДВГА/КВГА ${index + 1}`}
-                      value={item.documentNumber}
-                    />,
-                    <Fact
-                      key={`action-date-${index}`}
-                      label={`Дата первичного обращения в ДВГА/КВГА ${index + 1}`}
-                      value={formatDate(item.documentDate)}
-                    />,
-                  ])}
-                  {isActionComplaint && (
-                    <Fact
-                      label="Связано с государственной закупкой"
-                      value={agendaDetails?.procurementNumber ? "Да" : "Нет"}
-                    />
-                  )}
-                  {c.type === "notice" && (
-                    <Fact label="Сумма, тенге" value={formatMoney(c.amount)} />
-                  )}
-                  {agendaDetails?.procurementMethod && (
-                    <Fact
-                      label="Способ закупки"
-                      value={agendaDetails.procurementMethod}
-                    />
-                  )}
-                  {agendaDetails?.customerName && (
-                    <Fact
-                      label="Наименование заказчика"
-                      value={agendaDetails.customerName}
-                      wide
-                    />
-                  )}
-                  {agendaDetails?.customerBin && (
-                    <Fact
-                      label="БИН заказчика"
-                      value={agendaDetails.customerBin}
-                    />
-                  )}
-                  {agendaDetails?.auditObjectName && (
-                    <Fact
-                      label="Наименование объекта аудита"
-                      value={agendaDetails.auditObjectName}
-                      wide
-                    />
-                  )}
-                  {agendaDetails?.auditObjectBin && (
-                    <Fact
-                      label="БИН/ИИН объекта аудита"
-                      value={agendaDetails.auditObjectBin}
-                    />
-                  )}
-                  {agendaDetails?.procurementNumber && (
-                    <Fact
-                      label="Номер государственной закупки"
-                      value={agendaDetails.procurementNumber}
-                    />
-                  )}
-                  {agendaDetails?.lotNumber && (
-                    <Fact label="Номер лота" value={agendaDetails.lotNumber} />
-                  )}
-                  {agendaDetails?.procurementSubject && (
-                    <Fact
-                      label={procurementSubjectFieldLabel(appealLanguage(c))}
-                      value={agendaDetails.procurementSubject}
-                      wide
-                    />
-                  )}
-                  {decisionKindLabel && (
-                    <Fact
-                      label="Вид обжалуемого решения"
-                      value={decisionKindLabel}
-                    />
-                  )}
-                  {agendaDetails?.relatedDocumentNumber && (
-                    <Fact
-                      label={
-                        agendaDetails.decisionKind === "prescription-audit"
-                          ? "Номер аудиторского отчета"
-                          : "Номер профилактического контроля"
-                      }
-                      value={agendaDetails.relatedDocumentNumber}
-                    />
-                  )}
-                  {agendaDetails?.relatedDocumentDate && (
-                    <Fact
-                      label={
-                        agendaDetails.decisionKind === "prescription-audit"
-                          ? "Дата подписания аудиторского отчета"
-                          : "Дата подписания профилактического контроля"
-                      }
-                      value={formatDate(agendaDetails.relatedDocumentDate)}
-                    />
-                  )}
-                  {requirementFiles.length > 0 && (
-                    <Fact
-                      label="Требования заявителя"
-                      value={requirementFiles.map((document, index) => (
-                        <span key={`${document.filename}-${index}`}>
-                          {index > 0 && ", "}
-                          {document.dataUrl ? (
-                            <a
-                              href={document.dataUrl}
-                              download={document.filename || document.name}
-                            >
-                              {document.filename || document.name}
-                            </a>
-                          ) : (
-                            document.filename || document.name
-                          )}
-                        </span>
+                            )
+                          }
+                          wide
+                        />
+                      )}
+                      {!isActionComplaint && (
+                        <Fact
+                          label="Орган аудита (КВГА/ДВГА)"
+                          value={c.issuer}
+                          wide
+                        />
+                      )}
+                      {!isActionComplaint && c.document.number && (
+                        <Fact
+                          label={`Номер: ${c.document.name}`}
+                          value={c.document.number}
+                        />
+                      )}
+                      {!isActionComplaint && c.document.number && (
+                        <Fact
+                          label={`Дата: ${c.document.name}`}
+                          value={formatDate(c.document.date)}
+                        />
+                      )}
+                      {actionAppealAuthorities.flatMap((item, index) => [
+                        <Fact
+                          key={`action-issuer-${index}`}
+                          label={`Орган аудита (КВГА/ДВГА) ${index + 1}`}
+                          value={item.issuer}
+                          wide
+                        />,
+                        <Fact
+                          key={`action-number-${index}`}
+                          label={`Номер первичного обращения в ДВГА/КВГА ${index + 1}`}
+                          value={item.documentNumber}
+                        />,
+                        <Fact
+                          key={`action-date-${index}`}
+                          label={`Дата первичного обращения в ДВГА/КВГА ${index + 1}`}
+                          value={formatDate(item.documentDate)}
+                        />,
+                      ])}
+                      {isActionComplaint && (
+                        <Fact
+                          label="Связано с государственной закупкой"
+                          value={agendaDetails?.procurementNumber ? "Да" : "Нет"}
+                        />
+                      )}
+                      {c.type === "notice" && (
+                        <Fact label="Сумма, тенге" value={formatMoney(c.amount)} />
+                      )}
+                      {agendaDetails?.procurementMethod && (
+                        <Fact
+                          label="Способ закупки"
+                          value={agendaDetails.procurementMethod}
+                        />
+                      )}
+                      {agendaDetails?.customerName && (
+                        <Fact
+                          label="Наименование заказчика"
+                          value={agendaDetails.customerName}
+                          wide
+                        />
+                      )}
+                      {agendaDetails?.customerBin && (
+                        <Fact
+                          label="БИН заказчика"
+                          value={agendaDetails.customerBin}
+                        />
+                      )}
+                      {agendaDetails?.auditObjectName && (
+                        <Fact
+                          label="Наименование объекта аудита"
+                          value={agendaDetails.auditObjectName}
+                          wide
+                        />
+                      )}
+                      {agendaDetails?.auditObjectBin && (
+                        <Fact
+                          label="БИН/ИИН объекта аудита"
+                          value={agendaDetails.auditObjectBin}
+                        />
+                      )}
+                      {agendaDetails?.procurementNumber && (
+                        <Fact
+                          label="Номер государственной закупки"
+                          value={agendaDetails.procurementNumber}
+                        />
+                      )}
+                      {agendaDetails?.lotNumber && (
+                        <Fact label="Номер лота" value={agendaDetails.lotNumber} />
+                      )}
+                      {agendaDetails?.procurementSubject && (
+                        <Fact
+                          label={procurementSubjectFieldLabel(appealLanguage(c))}
+                          value={agendaDetails.procurementSubject}
+                          wide
+                        />
+                      )}
+                      {decisionKindLabel && (
+                        <Fact
+                          label="Вид обжалуемого решения"
+                          value={decisionKindLabel}
+                        />
+                      )}
+                      {agendaDetails?.relatedDocumentNumber && (
+                        <Fact
+                          label={
+                            agendaDetails.decisionKind === "prescription-audit"
+                              ? "Номер аудиторского отчета"
+                              : "Номер профилактического контроля"
+                          }
+                          value={agendaDetails.relatedDocumentNumber}
+                        />
+                      )}
+                      {agendaDetails?.relatedDocumentDate && (
+                        <Fact
+                          label={
+                            agendaDetails.decisionKind === "prescription-audit"
+                              ? "Дата подписания аудиторского отчета"
+                              : "Дата подписания профилактического контроля"
+                          }
+                          value={formatDate(agendaDetails.relatedDocumentDate)}
+                        />
+                      )}
+                      {requirementFiles.length > 0 && (
+                        <Fact
+                          label="Требования заявителя"
+                          value={requirementFiles.map((document, index) => (
+                            <span key={`${document.filename}-${index}`}>
+                              {index > 0 && ", "}
+                              {document.dataUrl ? (
+                                <a
+                                  href={document.dataUrl}
+                                  download={document.filename || document.name}
+                                >
+                                  {document.filename || document.name}
+                                </a>
+                              ) : (
+                                document.filename || document.name
+                              )}
+                            </span>
+                          ))}
+                          wide
+                        />
+                      )}
+                      <Fact
+                        label={
+                          c.appealType === "Заявление"
+                            ? statementFieldLabel(appealLanguage(c))
+                            : "Краткое описание"
+                        }
+                        value={c.request}
+                        wide
+                      />
+                      {c.subjectAppeal?.draft.circumstances && (
+                        <Fact label="Обстоятельства" value={c.subjectAppeal.draft.circumstances} wide />
+                      )}
+                    </div>
+                    {isSubjectRole(role) && c.documents.some(document => document.kind === "attachment" && document.dataUrl) && <section className="request-documents-section"><h4>Приложения к обращению</h4><div className="request-documents-list">{c.documents.filter(document => document.kind === "attachment" && document.dataUrl).map((document, index) => <div className="request-document-row" key={index}><span>{document.filename || document.name}</span><a className="button" href={document.dataUrl} download={document.filename || document.name}>Скачать</a></div>)}</div></section>}
+                    {["work", "deputy", "director", "demo-superuser"].includes(role) && <LanguageOverview c={c} />}
+                    {c.affectedParties && <Notice>{c.affectedParties}</Notice>}
+                    <div className="issues-section-heading">
+                      <h3 className="form-section">Доводы и пункты документа</h3>
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => setIssuesExpanded((expanded) => !expanded)}
+                        aria-expanded={issuesExpanded}
+                      >
+                        {issuesExpanded ? "Свернуть" : "Развернуть"}
+                      </button>
+                    </div>
+                    {issuesExpanded &&
+                      c.issues.map((point) => (
+                        <PointCard
+                          key={point.id}
+                          point={point}
+                          documents={c.documents}
+                          onSaveDescription={role === "work" ? onSaveIssueDescription : undefined}
+                          language={c.appealLanguage || "ru"}
+                        />
                       ))}
-                      wide
-                    />
-                  )}
-                  <Fact
-                    label={
-                      c.appealType === "Заявление"
-                        ? statementFieldLabel(appealLanguage(c))
-                        : "Краткое описание"
-                    }
-                    value={c.request}
-                    wide
-                  />
-                  {c.subjectAppeal?.draft.circumstances && (
-                    <Fact label="Обстоятельства" value={c.subjectAppeal.draft.circumstances} wide />
-                  )}
-                </div>
-                {isSubjectRole(role) && c.documents.some(document => document.kind === "attachment" && document.dataUrl) && <section className="request-documents-section"><h4>Приложения к обращению</h4><div className="request-documents-list">{c.documents.filter(document => document.kind === "attachment" && document.dataUrl).map((document, index) => <div className="request-document-row" key={index}><span>{document.filename || document.name}</span><a className="button" href={document.dataUrl} download={document.filename || document.name}>Скачать</a></div>)}</div></section>}
-                {["work", "deputy", "director", "demo-superuser"].includes(role) && <LanguageOverview c={c} />}
-                {c.affectedParties && <Notice>{c.affectedParties}</Notice>}
-                <div className="issues-section-heading">
-                  <h3 className="form-section">Доводы и пункты документа</h3>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => setIssuesExpanded((expanded) => !expanded)}
-                    aria-expanded={issuesExpanded}
-                  >
-                    {issuesExpanded ? "Свернуть" : "Развернуть"}
-                  </button>
-                </div>
-                {issuesExpanded &&
-                  c.issues.map((point) => (
-                    <PointCard
-                      key={point.id}
-                      point={point}
-                      documents={c.documents}
-                      onSaveDescription={role === "work" ? onSaveIssueDescription : undefined}
-                      language={c.appealLanguage || "ru"}
-                    />
-                  ))}
-                {c.type === "notice" && (
-                  <Notice>
-                    На период рассмотрения возражения срок исполнения
-                    уведомления приостанавливается. Неоспоренные пункты
-                    учитываются отдельно. Применение меры по п. 28 Правил № 598
-                    также приостанавливается на этот период.
-                  </Notice>
-                )}
+                    {c.type === "notice" && (
+                      <Notice>
+                        На период рассмотрения возражения срок исполнения
+                        уведомления приостанавливается. Неоспоренные пункты
+                        учитываются отдельно. Применение меры по п. 28 Правил № 598
+                        также приостанавливается на этот период.
+                      </Notice>
+                    )}
+                  </div>
+                </section>
               </>
             )}
             {activeTab === "review" &&
