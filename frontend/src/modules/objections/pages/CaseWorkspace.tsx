@@ -299,7 +299,10 @@ function CaseObjectInformation({ c }: { c: ObjectionCase }) {
         <div className="facts case-overview-objects">
           <Fact label="Наименование заявителя — Русский" value={applicantName("ru")} />
           <Fact label="Наименование заявителя — Қазақша" value={applicantName("kk")} />
-          <Fact label={`${applicantIdentifierType(c, "БИН/ИИН")} заявителя`} value={applicantBin || undefined} wide />
+          {c.applicantIdentifierType && (
+            <Fact label="Тип идентификатора заявителя" value={c.applicantIdentifierType} />
+          )}
+          <Fact label={`${applicantIdentifierType(c, "БИН/ИИН")} заявителя`} value={applicantBin || undefined} wide={!c.applicantIdentifierType} />
           <Fact label="Местонахождение — Русский" value={address("ru")} />
           <Fact label="Местонахождение — Қазақша" value={address("kk")} />
           <Fact label="Представитель" value={c.applicant.trim() || undefined} wide />
@@ -991,12 +994,6 @@ export default function CaseWorkspace({
                   </header>
                   <div className="case-info-section-body">
                     <div className="facts case-overview-general">
-                      {c.applicantIdentifierType && (
-                        <Fact
-                          label="Тип идентификатора заявителя"
-                          value={c.applicantIdentifierType}
-                        />
-                      )}
                       {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} />}
                       {powerOfAttorney && (
                         <Fact
