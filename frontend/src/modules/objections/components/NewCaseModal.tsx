@@ -384,10 +384,17 @@ export default function NewCaseModal({
               ),
               appealDate,
               org: get("org", applicantNameLabel),
-              orgTranslations: { [get("appealLanguage", "Язык обращения")]: get("org", applicantNameLabel) },
+              orgTranslations: {
+                ...(isAudit && isApplicantAuditObject ? auditReport?.orgTranslations : {}),
+                [language]: get("org", applicantNameLabel),
+              },
               bin,
               applicantIdentifierType: applicantIdentifierTypeValue,
               address: get("address", "Местонахождение"),
+              addressTranslations: {
+                ...(isAudit && isApplicantAuditObject ? auditReport?.addressTranslations : {}),
+                [language]: get("address", "Местонахождение"),
+              },
               applicant: String(data.get("applicant") || "").trim(),
               registered: state.date,
               filed,
@@ -433,7 +440,12 @@ export default function NewCaseModal({
                         "auditObjectName",
                         "Наименование объекта аудита",
                       ),
+                      auditObjectNameTranslations: {
+                        ...(isAudit ? auditReport?.orgTranslations : {}),
+                        [language]: get("auditObjectName", "Наименование объекта аудита"),
+                      },
                       auditObjectBin,
+                      applicantIsAuditObject: isApplicantAuditObject,
                       ...(supportsRepresentativeConfirmation
                         ? {
                             applicantIsAuditObjectRepresentative:

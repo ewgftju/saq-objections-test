@@ -576,7 +576,10 @@ export interface AgendaDetails {
   customerName?: string;
   customerBin?: string;
   auditObjectName?: string;
+  auditObjectNameTranslations?: Partial<Record<DocumentLanguage, string>>;
   auditObjectBin?: string;
+  /** Заявитель сам является объектом аудита; выбранный признак сохраняется из формы. */
+  applicantIsAuditObject?: boolean;
   /** Заявитель действует от имени объекта аудита по доверенности. */
   applicantIsAuditObjectRepresentative?: boolean;
   /** Жалоба на действие/бездействие, не связанная с ГЗ. */
@@ -669,6 +672,7 @@ export interface ObjectionCase {
   /** Тип идентификатора заявителя, выбранный при создании обращения. */
   applicantIdentifierType?: ApplicantIdentifierType;
   address: string;
+  addressTranslations?: Partial<Record<DocumentLanguage, string>>;
   /** Почтовый адрес, указанный заявителем в жалобе. */
   postalAddress?: string;
   applicant: string;
@@ -797,7 +801,7 @@ export type NewCaseInput = Pick<
   | "issues"
 > &
   Partial<
-    Pick<ObjectionCase, "procurement" | "affectedParties" | "agendaDetails" | "orgTranslations">
+    Pick<ObjectionCase, "procurement" | "affectedParties" | "agendaDetails" | "orgTranslations" | "addressTranslations">
   >;
 
 /** Реквизиты и пункты отчёта, доступные объекту для подачи обращения. */

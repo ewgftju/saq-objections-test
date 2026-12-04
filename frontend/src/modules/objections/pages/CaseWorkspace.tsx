@@ -1,4 +1,4 @@
-import { applicantArgumentFieldLabel, applicantNameFieldLabel, appealLanguage, documentLanguageLabel, languagesForDocument, pointDescriptionFieldLabel, procurementSubjectFieldLabel, statementFieldLabel } from "../services/documentLanguage";
+import { applicantArgumentFieldLabel, appealLanguage, documentLanguageLabel, languagesForDocument, pointDescriptionFieldLabel, procurementSubjectFieldLabel, statementFieldLabel } from "../services/documentLanguage";
 import { Fragment, useState, type ReactNode } from "react";
 import { Button, Modal, Notice, PageHeading } from "../../../components/ui";
 import { ProtocolVersions } from "../components/ProtocolVersions";
@@ -226,7 +226,6 @@ function LanguageOverview({ c }: { c: ObjectionCase }) {
   const version = c.meeting?.protocolVersions?.at(-1);
   const certificate = [...c.documents].reverse().find(document => document.kind === "certificate" && document.snapshot?.certificate)?.snapshot?.certificate || c.certificate;
   for (const language of languages) {
-    add("Наименование заявителя", language, c.orgTranslations?.[language] || (language === (c.appealLanguage || "ru") ? c.org : ""));
     add("О чем заявление", language, c.statementTranslations?.[language], "справка");
     const protocolStatement = version?.statementTranslations?.[language];
     if (protocolStatement && protocolStatement !== c.statementTranslations?.[language]) add("О чем заявление", language, protocolStatement, "протокол");
@@ -262,6 +261,57 @@ function LanguageOverview({ c }: { c: ObjectionCase }) {
   add("Рекомендации протокола", "kk", c.meeting?.recommendationsKk);
   if (!records.length) return null;
   return <section className="language-overview"><h3 className="form-section">Данные на русском и казахском языках</h3><div className="facts">{records.map((item, index) => <Fact key={`${item.label}-${index}`} label={item.label} value={item.value} wide />)}</div></section>;
+}
+
+function CaseObjectInformation({ c }: { c: ObjectionCase }) {
+  const language = appealLanguage(c);
+  const details = c.agendaDetails;
+  const report = c.subjectAppeal?.report;
+  const auditObjectBin = details?.auditObjectBin?.trim() || report?.bin?.trim();
+  const applicantBin = c.bin.trim();
+  const isRepresentative = Boolean(details?.applicantIsAuditObjectRepresentative);
+  const isAuditObject = details?.applicantIsAuditObject ??
+    (!isRepresentative && Boolean(applicantBin && applicantBin === auditObjectBin));
+  const reportMatchesApplicant = Boolean(applicantBin && applicantBin === report?.bin?.trim());
+  const reportMatchesObject = Boolean(auditObjectBin && auditObjectBin === report?.bin?.trim());
+  const applicantName = (targetLanguage: DocumentLanguage) =>
+    c.orgTranslations?.[targetLanguage]?.trim() ||
+    (targetLanguage === language ? c.org.trim() : "") ||
+    (reportMatchesApplicant ? report?.orgTranslations?.[targetLanguage]?.trim() : "") ||
+    undefined;
+  const address = (targetLanguage: DocumentLanguage) =>
+    c.addressTranslations?.[targetLanguage]?.trim() ||
+    (targetLanguage === language ? c.address.trim() : "") ||
+    (reportMatchesApplicant ? report?.addressTranslations?.[targetLanguage]?.trim() : "") ||
+    undefined;
+  const auditObjectName = (targetLanguage: DocumentLanguage) =>
+    details?.auditObjectNameTranslations?.[targetLanguage]?.trim() ||
+    (targetLanguage === language ? details?.auditObjectName?.trim() : "") ||
+    (reportMatchesObject ? report?.orgTranslations?.[targetLanguage]?.trim() : "") ||
+    (isAuditObject ? applicantName(targetLanguage) : undefined);
+
+  return (
+    <section className="case-info-section" aria-labelledby="appeal-objects-heading">
+      <header className="case-info-section-header">
+        <h3 id="appeal-objects-heading">Информация об объектах</h3>
+      </header>
+      <div className="case-info-section-body">
+        <div className="facts case-overview-objects">
+          <Fact label="Наименование заявителя — Русский" value={applicantName("ru")} />
+          <Fact label="Наименование заявителя — Қазақша" value={applicantName("kk")} />
+          <Fact label={`${applicantIdentifierType(c, "БИН/ИИН")} заявителя`} value={applicantBin || undefined} wide />
+          <Fact label="Местонахождение — Русский" value={address("ru")} />
+          <Fact label="Местонахождение — Қазақша" value={address("kk")} />
+          <Fact label="Представитель" value={c.applicant.trim() || undefined} wide />
+          <Fact label="Заявитель является представителем объекта аудита" value={isRepresentative ? "Да" : "Нет"} />
+          <Fact label="Заявитель является объектом аудита" value={isAuditObject ? "Да" : "Нет"} />
+          <Fact label="Наименование объекта аудита — Русский" value={auditObjectName("ru")} />
+          <Fact label="Наименование объекта аудита — Қазақша" value={auditObjectName("kk")} />
+          <Fact label="БИН/ИИН объекта аудита" value={auditObjectBin || undefined} wide />
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function PointCard({
@@ -742,21 +792,6 @@ export default function CaseWorkspace({
       document.kind === "attachment" &&
       document.text === "Доверенность представителя",
   );
-  const hasSeparateAuditObject = [
-    "Жалоба на уведомление",
-    "Возражение на аудиторский отчет",
-    "Жалоба на действие/бездействие",
-    "Жалоба на решение КВГА/ДВГА",
-    "Заявление",
-  ].includes(c.appealType || "");
-  const supportsRepresentativeConfirmation = [
-    "Жалоба на уведомление",
-    "Возражение на уведомление",
-    "Возражение на аудиторский отчет",
-    "Жалоба на действие/бездействие",
-    "Жалоба на решение КВГА/ДВГА",
-    "Заявление",
-  ].includes(c.appealType || "");
   const decisionKindLabel =
     agendaDetails?.decisionKind === "prescription-audit"
       ? "Предписание на аудиторский отчет"
@@ -949,47 +984,20 @@ export default function CaseWorkspace({
                     </div>
                   </div>
                 </section>
+                <CaseObjectInformation c={c} />
                 <section className="case-info-section" aria-labelledby="appeal-general-heading">
                   <header className="case-info-section-header">
                     <h3 id="appeal-general-heading">Общая информация</h3>
                   </header>
                   <div className="case-info-section-body">
                     <div className="facts case-overview-general">
-                      <Fact
-                        label={applicantNameFieldLabel(appealLanguage(c))}
-                        value={c.org}
-                        wide
-                      />
-                      <Fact
-                        label={
-                          c.applicantIdentifierType
-                            ? `${applicantIdentifierType(c)} заявителя`
-                            : hasSeparateAuditObject
-                              ? "БИН/ИИН заявителя"
-                              : "БИН/ИИН"
-                        }
-                        value={c.bin}
-                      />
                       {c.applicantIdentifierType && (
                         <Fact
                           label="Тип идентификатора заявителя"
                           value={c.applicantIdentifierType}
                         />
                       )}
-                      <Fact label="Местонахождение" value={c.address} />
                       {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} />}
-                      <Fact label="Представитель" value={c.applicant} />
-                      {supportsRepresentativeConfirmation && (
-                        <Fact
-                          label="Заявитель является представителем объекта аудита"
-                          value={
-                            agendaDetails?.applicantIsAuditObjectRepresentative
-                              ? "Да"
-                              : "Нет"
-                          }
-                          wide
-                        />
-                      )}
                       {powerOfAttorney && (
                         <Fact
                           label="Доверенность"
@@ -1073,19 +1081,6 @@ export default function CaseWorkspace({
                         <Fact
                           label="БИН заказчика"
                           value={agendaDetails.customerBin}
-                        />
-                      )}
-                      {agendaDetails?.auditObjectName && (
-                        <Fact
-                          label="Наименование объекта аудита"
-                          value={agendaDetails.auditObjectName}
-                          wide
-                        />
-                      )}
-                      {agendaDetails?.auditObjectBin && (
-                        <Fact
-                          label="БИН/ИИН объекта аудита"
-                          value={agendaDetails.auditObjectBin}
                         />
                       )}
                       {agendaDetails?.procurementNumber && (

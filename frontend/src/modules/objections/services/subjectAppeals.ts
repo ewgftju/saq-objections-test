@@ -73,7 +73,7 @@ export function findWorkAuditReports(cases: readonly ObjectionCase[], number: st
     if (!c.auditReportPoints && !issues.length) return [];
     const object = c.agendaDetails;
     if (object?.auditObjectBin && object.auditObjectBin !== c.bin) {
-      return [{ ...c, issues, bin: object.auditObjectBin, org: object.auditObjectName ?? "", orgTranslations: undefined, address: "" }];
+      return [{ ...c, issues, bin: object.auditObjectBin, org: object.auditObjectName ?? "", orgTranslations: object.auditObjectNameTranslations, address: "", addressTranslations: undefined }];
     }
     return [{ ...c, issues }];
   });
@@ -110,6 +110,7 @@ function auditReportsFromSources(cases: readonly ObjectionCase[]): SubjectAuditR
         bin: c.bin,
         identifierType: c.applicantIdentifierType || "БИН",
         address: c.address,
+        addressTranslations: c.addressTranslations && { ...c.addressTranslations },
         issuer: c.issuer,
         points: c.auditReportPoints ? structuredClone(c.auditReportPoints) : testAuditReportPoints(c) ?? c.issues.map((point) => ({
           id: point.id,
@@ -386,6 +387,7 @@ export function submitSubjectAppeal(
     bin: report.bin,
     applicantIdentifierType: report.identifierType,
     address: report.addressTranslations?.[draft.language] || report.address,
+    addressTranslations: report.addressTranslations && { ...report.addressTranslations },
     applicant: "",
     registered: state.date,
     filed: state.date,
@@ -407,6 +409,8 @@ export function submitSubjectAppeal(
     },
     agendaDetails: {
       auditObjectName: org, auditObjectBin: report.bin,
+      auditObjectNameTranslations: report.orgTranslations && { ...report.orgTranslations },
+      applicantIsAuditObject: true,
       ...(actionComplaint ? {
         actionComplaintSubtype: "non-procurement" as const,
         actionAppealAuthorities: [{
