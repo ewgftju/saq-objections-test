@@ -147,7 +147,9 @@ test("оба вопроса программы поступают в наруш�
     assert.ok(request.includes("Наименование вопроса программы аудита:"));
     assert.ok(request.includes("Ответ на вопрос программы аудита:"));
     const view = renderToStaticMarkup(createElement(CaseWorkspace, { c, role: "director", tab: "overview", onBack() {}, onTab() {}, onAction() {}, onDocument() {}, onUpload() {} }));
-    assert.ok(view.includes(`Описание оспариваемого вопроса — ${language === "ru" ? "Русский" : "Қазақша"}:</b> —`));
+    for (const label of ["Русский", "Қазақша"]) {
+      assert.ok(view.includes(`Описание оспариваемого вопроса — ${label}</span><strong>—</strong>`));
+    }
     for (const point of c.issues) assert.ok(view.includes(`<b>Наименование вопроса программы аудита:</b> ${point.auditProgramResult!.name}`));
   }
 });

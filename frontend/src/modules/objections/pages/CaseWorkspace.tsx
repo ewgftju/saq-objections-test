@@ -44,8 +44,8 @@ import ConsiderationProcess from "../components/ConsiderationProcess";
 import { wordDocumentHtml } from "../components/DocumentModal";
 import { downloadFile } from "../../../utils/download";
 import { isApplicantCase, isSubjectRequest } from "../services/subjectRegistry";
-import { auditProgramResultText, auditReportPointText } from "../services/auditProgramResults";
-import { protocolDavgaFromReason } from "../services/protocolReason";
+import { auditProgramResultText, auditReportPointText, sourceViolationText } from "../services/auditProgramResults";
+import { casePointReview, type PointReviewText } from "../services/casePointReview";
 import { applicantRequirementFiles } from "../services/subjectAppealRequirements";
 import { evidenceDocumentsForPoint } from "../services/pointEvidence";
 
@@ -199,6 +199,22 @@ function DecisionProjectRoutingSection({ c, onDocument }: { c: ObjectionCase; on
   </section>;
 }
 
+function CaseInfoSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <details className="case-info-section" aria-labelledby={id} open>
+      <summary className="case-info-section-header">
+        <h3 id={id}>{title}</h3>
+        <span className="case-info-toggle" aria-hidden="true">
+          <span className="case-info-collapse">Свернуть</span>
+          <span className="case-info-expand">Развернуть</span>
+          <svg className="case-info-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </span>
+      </summary>
+      <div className="case-info-section-body">{children}</div>
+    </details>
+  );
+}
+
 function Fact({
   label,
   value,
@@ -224,38 +240,11 @@ function LanguageOverview({ c }: { c: ObjectionCase }) {
   };
   const languages = ["ru", "kk"] as const;
   const version = c.meeting?.protocolVersions?.at(-1);
-  const certificate = [...c.documents].reverse().find(document => document.kind === "certificate" && document.snapshot?.certificate)?.snapshot?.certificate || c.certificate;
   for (const language of languages) {
     add("О чем заявление", language, c.statementTranslations?.[language], "справка");
     const protocolStatement = version?.statementTranslations?.[language];
     if (protocolStatement && protocolStatement !== c.statementTranslations?.[language]) add("О чем заявление", language, protocolStatement, "протокол");
     add("Предмет государственной закупки", language, c.agendaDetails?.procurementSubjectTranslations?.[language]);
-  }
-  for (const point of c.issues.filter(item => item.disputed)) {
-    for (const language of languages) {
-      const description = point.translations?.[language]?.title;
-      add("Описание оспариваемого вопроса", language, description, `пункт № ${point.number}, справка`);
-      const protocolDescription = version?.pointTitles?.[point.id]?.[language];
-      if (protocolDescription && protocolDescription !== description) add("Описание оспариваемого вопроса", language, protocolDescription, `пункт № ${point.number}, протокол`);
-      add("Довод заявителя", language, point.certificateArgumentTranslations?.[language], `пункт № ${point.number}, справка`);
-      if (point.protocolArgumentTranslations?.[language] && point.protocolArgumentTranslations[language] !== point.certificateArgumentTranslations?.[language]) add("Довод заявителя", language, point.protocolArgumentTranslations[language], `пункт № ${point.number}, протокол`);
-      add(`Доводы ДАВГА по пункту № ${point.number} (справка)`, language, language === "ru" ? certificate?.davgaArgumentsByPoint?.[point.id] : certificate?.davgaArgumentsByPointKk?.[point.id]);
-    }
-    for (const request of c.requests.filter(item => item.responseSigned)) {
-      for (const language of languages) {
-        const response = (language === "ru" ? request.authorityResponses : request.authorityResponsesKk)?.[point.id];
-        add(`Нарушение по пункту № ${point.number} (${request.recipient})`, language, response?.finding);
-        add(`Мотивированный ответ по пункту № ${point.number} (${request.recipient})`, language, response?.response);
-      }
-    }
-    for (const position of certificate?.memberPositions.filter(item => item.pointId === point.id) || []) {
-      add(`Комментарий ${position.name} по пункту № ${point.number}`, "ru", position.comment);
-      add(`Комментарий ${position.name} по пункту № ${point.number}`, "kk", position.commentKk);
-    }
-    for (const row of version?.rows.filter(item => item.pointId === point.id) || []) {
-      if (!version?.languages || version.languages.includes("ru")) add(`Доводы ДАВГА по пункту № ${point.number} в протоколе (${row.memberName})`, "ru", protocolDavgaFromReason(row.edited));
-      if (!version?.languages || version.languages.includes("kk")) add(`Доводы ДАВГА по пункту № ${point.number} в протоколе (${row.memberName})`, "kk", protocolDavgaFromReason(row.editedKk || ""));
-    }
   }
   add("Рекомендации протокола", "ru", c.meeting?.recommendations);
   add("Рекомендации протокола", "kk", c.meeting?.recommendationsKk);
@@ -291,11 +280,7 @@ function CaseObjectInformation({ c }: { c: ObjectionCase }) {
     (isAuditObject ? applicantName(targetLanguage) : undefined);
 
   return (
-    <section className="case-info-section" aria-labelledby="appeal-objects-heading">
-      <header className="case-info-section-header">
-        <h3 id="appeal-objects-heading">Информация об объектах</h3>
-      </header>
-      <div className="case-info-section-body">
+    <CaseInfoSection id="appeal-objects-heading" title="Информация об объектах">
         <div className="facts case-overview-objects">
           <Fact label="Наименование заявителя — Русский" value={applicantName("ru")} />
           <Fact label="Наименование заявителя — Қазақша" value={applicantName("kk")} />
@@ -312,8 +297,144 @@ function CaseObjectInformation({ c }: { c: ObjectionCase }) {
           <Fact label="Наименование объекта аудита — Қазақша" value={auditObjectName("kk")} />
           <Fact label="БИН/ИИН объекта аудита" value={auditObjectBin || undefined} wide />
         </div>
+    </CaseInfoSection>
+  );
+}
+
+function ReviewValues({ items }: { items: PointReviewText[] }) {
+  if (!items.length) return <>—</>;
+  return <>{items.map((item, index) => (
+    <span className="case-review-value" key={`${item.source}-${index}`}>
+      {items.length > 1 && <small>{item.source}</small>}
+      <span>{item.text}</span>
+    </span>
+  ))}</>;
+}
+
+function CaseReviewPoint({ c, point, internal, onSaveDescription }: {
+  c: ObjectionCase;
+  point: ViolationPoint;
+  internal: boolean;
+  onSaveDescription?: (pointId: string, description: string) => void;
+}) {
+  const values = casePointReview(c, point);
+  const languages = ["ru", "kk"] as const;
+  const language = appealLanguage(c);
+  const evidence = evidenceDocumentsForPoint(point, c.documents);
+  const comments = values.comments;
+  const name = point.title || auditReportPointText(point.auditReportPoint, "name", language) || auditProgramResultText(point.auditProgramResult, "name", language);
+  const visibleValues = (field: keyof typeof values.ru, targetLanguage: DocumentLanguage): PointReviewText[] => {
+    if (internal) return values[targetLanguage][field];
+    const text = field === "findings" ? sourceViolationText(point, targetLanguage)
+      : targetLanguage === language && field === "descriptions" ? point.title
+      : targetLanguage === language && field === "arguments" ? point.argument : "";
+    return text?.trim() ? [{ source: "Обращение заявителя", text: text.trim() }] : [];
+  };
+  const pair = (label: string, field: "descriptions" | "arguments" | "davga" | "findings" | "motivatedResponses") =>
+    languages.map(targetLanguage => <Fact
+      key={`${field}-${targetLanguage}`}
+      label={`${label} — ${targetLanguage === "ru" ? "Русский" : "Қазақша"}`}
+      value={<ReviewValues items={visibleValues(field, targetLanguage)} />}
+    />);
+  return (
+    <details className="case-review-point" data-point-id={point.id} open>
+      <summary className="case-review-point-header">
+        <span className="case-review-point-title">
+          <strong>Оспариваемый вопрос № {point.number}</strong>
+          {name && <span>{name}</span>}
+        </span>
+        <svg className="case-info-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </summary>
+      <div className="case-review-point-body">
+        <div className="facts case-review-fields">
+          {pair("Описание оспариваемого вопроса", "descriptions")}
+          {internal && pair("Доводы ДАВГА", "davga")}
+          {pair("Нарушение", "findings")}
+          {internal && pair("Мотивированный ответ", "motivatedResponses")}
+          <Fact label="Доказательства" wide value={evidence.length
+            ? <span className="case-review-evidence">{evidence.map((document, index) => <a key={document.evidenceAttachmentId || index} href={document.dataUrl} download={document.filename || document.name}>{document.filename || document.name}</a>)}</span>
+            : point.evidenceAttachmentIds?.length ? "Файлы недоступны" : point.evidence?.trim() || undefined} />
+          {pair("Довод заявителя", "arguments")}
+          {point.finding && <Fact label="Документы подтверждающие нарушение" value={point.finding} wide />}
+          {point.amount > 0 && <Fact label="Сумма, тенге" value={formatMoney(point.amount)} />}
+        </div>
+        {(point.auditProgramResult || point.auditReportPoint) && <details className="case-review-comments">
+          <summary>Исходный пункт документа</summary>
+          {point.auditProgramResult && <div>
+            <p><b>Наименование вопроса программы аудита:</b> {point.auditProgramResult.name}</p>
+            <p><b>Ответ на вопрос программы аудита:</b> {point.auditProgramResult.answer}</p>
+          </div>}
+          {point.auditReportPoint && <div>
+            <p><b>Наименование пункта:</b> {point.auditReportPoint.name}</p>
+            <p><b>Содержание пункта:</b> {point.auditReportPoint.text}</p>
+          </div>}
+        </details>}
+        {onSaveDescription && <PointDescriptionEditor point={point} language={language} onSaveDescription={onSaveDescription} />}
+        {internal && comments.length > 0 && <details className="case-review-comments">
+          <summary>Комментарии членов АК</summary>
+          <div className="facts">{comments.flatMap(comment => languages.map(targetLanguage => {
+            const text = targetLanguage === "ru" ? comment.comment : comment.commentKk;
+            return text?.trim() ? <Fact key={`${comment.id}-${targetLanguage}`} label={`${comment.name} — ${targetLanguage === "ru" ? "Русский" : "Қазақша"}`} value={text} /> : null;
+          }))}</div>
+        </details>}
       </div>
-    </section>
+    </details>
+  );
+}
+
+function CaseReviewInformation({ c, role, onSaveDescription }: {
+  c: ObjectionCase;
+  role: Role;
+  onSaveDescription?: (pointId: string, description: string) => void;
+}) {
+  const points = c.issues.filter(point => point.disputed);
+  const otherPoints = c.issues.filter(point => !point.disputed);
+  const internal = ["work", "deputy", "director", "demo-superuser"].includes(role);
+  return <CaseInfoSection id="appeal-review-heading" title="Сведения по рассмотрению обращения">
+    <div className="case-review-points">
+      {points.length > 0 ? <p className="case-review-count">Оспариваемых вопросов: {points.length}</p> : <p className="muted">Оспариваемые вопросы не добавлены.</p>}
+      {points.map(point => <CaseReviewPoint key={point.id} c={c} point={point} internal={internal} onSaveDescription={role === "work" ? onSaveDescription : undefined} />)}
+      {otherPoints.length > 0 && <details className="case-review-comments">
+        <summary>Неоспариваемые пункты ({otherPoints.length})</summary>
+        {otherPoints.map(point => <PointCard key={point.id} point={point} documents={c.documents} language={appealLanguage(c)} />)}
+      </details>}
+    </div>
+  </CaseInfoSection>;
+}
+
+function PointDescriptionEditor({ point, language, onSaveDescription }: {
+  point: ViolationPoint;
+  language: DocumentLanguage;
+  onSaveDescription: (pointId: string, description: string) => void;
+}) {
+  const [editingDescription, setEditingDescription] = useState(false);
+  const [description, setDescription] = useState(point.title);
+  const [descriptionError, setDescriptionError] = useState("");
+  return (
+    <div className="case-point-description-editor">
+      {editingDescription ? <form onSubmit={event => {
+        event.preventDefault();
+        try {
+          onSaveDescription(point.id, description);
+          setEditingDescription(false);
+          setDescriptionError("");
+        } catch (cause) {
+          setDescriptionError(cause instanceof Error ? cause.message : "Не удалось сохранить описание.");
+        }
+      }}>
+        <label className="field">
+          <span>{pointDescriptionFieldLabel(language)}</span>
+          <textarea aria-label={`${pointDescriptionFieldLabel(language)} (пункт № ${point.number})`} required value={description} onChange={event => setDescription(event.target.value)} rows={3} />
+        </label>
+        {descriptionError && <p className="form-error" role="alert">{descriptionError}</p>}
+        <div className="actions">
+          <Button primary type="submit">Сохранить описание</Button>
+          <Button onClick={() => setEditingDescription(false)}>Отмена</Button>
+        </div>
+      </form> : <Button onClick={() => { setDescription(point.title); setEditingDescription(true); }}>
+        {point.title.trim() ? "Изменить описание" : "Заполнить описание"}
+      </Button>}
+    </div>
   );
 }
 
@@ -331,9 +452,6 @@ function PointCard({
   language?: DocumentLanguage;
 }) {
   const [expanded, setExpanded] = useState(true);
-  const [editingDescription, setEditingDescription] = useState(false);
-  const [description, setDescription] = useState(point.title);
-  const [descriptionError, setDescriptionError] = useState("");
   const result = point.final || point.proposal;
   const evidenceDocuments = evidenceDocumentsForPoint(point, documents);
   return (
@@ -358,13 +476,7 @@ function PointCard({
       </div>
       <div hidden={!expanded}>
         {(point.auditProgramResult || point.auditReportPoint) && <p><b>{pointDescriptionFieldLabel(language)}:</b> {point.title || "—"}</p>}
-        {onSaveDescription && <div>
-          {editingDescription ? <form onSubmit={(event) => {
-            event.preventDefault();
-            try { onSaveDescription(point.id, description); setEditingDescription(false); setDescriptionError(""); }
-            catch (cause) { setDescriptionError(cause instanceof Error ? cause.message : "Не удалось сохранить описание."); }
-          }}><label className="field"><span>{pointDescriptionFieldLabel(language)}</span><textarea aria-label={`${pointDescriptionFieldLabel(language)} (пункт № ${point.number})`} required value={description} onChange={(event) => setDescription(event.target.value)} rows={3} /></label>{descriptionError && <p className="form-error" role="alert">{descriptionError}</p>}<div className="actions"><Button primary type="submit">Сохранить описание</Button><Button onClick={() => setEditingDescription(false)}>Отмена</Button></div></form> : <Button onClick={() => { setDescription(point.title); setEditingDescription(true); }}>{point.title.trim() ? "Изменить описание" : "Заполнить описание"}</Button>}
-        </div>}
+        {onSaveDescription && <PointDescriptionEditor point={point} language={language} onSaveDescription={onSaveDescription} />}
         {point.prescriptionText && <p><b>{language === "kk" ? "Шағым түскен бұзушылық:" : "Нарушение, по которому поступила жалоба:"}</b> {point.prescriptionText[language] || "—"}</p>}
         {point.auditProgramResult && <section>
           <h4>Нарушение, по которому поступило возражение</h4>
@@ -784,7 +896,6 @@ export default function CaseWorkspace({
   selectedRequestId?: string;
   onSaveIssueDescription?: (pointId: string, description: string) => void;
 }) {
-  const [issuesExpanded, setIssuesExpanded] = useState(true);
   const [protocolHistoryOpen, setProtocolHistoryOpen] = useState(false);
   const agendaDetails = c.agendaDetails;
   const isActionComplaint = c.appealType === "Жалоба на действие/бездействие";
@@ -955,11 +1066,7 @@ export default function CaseWorkspace({
                       </Button>
                     </div>
                   )}
-                <section className="case-info-section" aria-labelledby="appeal-details-heading">
-                  <header className="case-info-section-header">
-                    <h3 id="appeal-details-heading">Сведения об обращении</h3>
-                  </header>
-                  <div className="case-info-section-body">
+                <CaseInfoSection id="appeal-details-heading" title="Сведения об обращении">
                     <div className="facts case-overview-metadata">
                       <Fact
                         label="Вид обращения"
@@ -985,14 +1092,9 @@ export default function CaseWorkspace({
                         value={formatDate(c.document.received)}
                       />
                     </div>
-                  </div>
-                </section>
+                </CaseInfoSection>
                 <CaseObjectInformation c={c} />
-                <section className="case-info-section" aria-labelledby="appeal-general-heading">
-                  <header className="case-info-section-header">
-                    <h3 id="appeal-general-heading">Общая информация</h3>
-                  </header>
-                  <div className="case-info-section-body">
+                <CaseInfoSection id="appeal-general-heading" title="Общая информация">
                     <div className="facts case-overview-general">
                       {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} />}
                       {powerOfAttorney && (
@@ -1159,27 +1261,6 @@ export default function CaseWorkspace({
                     {isSubjectRole(role) && c.documents.some(document => document.kind === "attachment" && document.dataUrl) && <section className="request-documents-section"><h4>Приложения к обращению</h4><div className="request-documents-list">{c.documents.filter(document => document.kind === "attachment" && document.dataUrl).map((document, index) => <div className="request-document-row" key={index}><span>{document.filename || document.name}</span><a className="button" href={document.dataUrl} download={document.filename || document.name}>Скачать</a></div>)}</div></section>}
                     {["work", "deputy", "director", "demo-superuser"].includes(role) && <LanguageOverview c={c} />}
                     {c.affectedParties && <Notice>{c.affectedParties}</Notice>}
-                    <div className="issues-section-heading">
-                      <h3 className="form-section">Доводы и пункты документа</h3>
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => setIssuesExpanded((expanded) => !expanded)}
-                        aria-expanded={issuesExpanded}
-                      >
-                        {issuesExpanded ? "Свернуть" : "Развернуть"}
-                      </button>
-                    </div>
-                    {issuesExpanded &&
-                      c.issues.map((point) => (
-                        <PointCard
-                          key={point.id}
-                          point={point}
-                          documents={c.documents}
-                          onSaveDescription={role === "work" ? onSaveIssueDescription : undefined}
-                          language={c.appealLanguage || "ru"}
-                        />
-                      ))}
                     {c.type === "notice" && (
                       <Notice>
                         На период рассмотрения возражения срок исполнения
@@ -1188,8 +1269,8 @@ export default function CaseWorkspace({
                         также приостанавливается на этот период.
                       </Notice>
                     )}
-                  </div>
-                </section>
+                </CaseInfoSection>
+                <CaseReviewInformation c={c} role={role} onSaveDescription={onSaveIssueDescription} />
               </>
             )}
             {activeTab === "review" &&

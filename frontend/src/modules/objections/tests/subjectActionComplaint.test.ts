@@ -213,8 +213,8 @@ test("доказательства в пунктах 5 и 6 не смешива�
     c, role: "work", tab: "overview",
     onBack() {}, onTab() {}, onAction() {}, onDocument() {}, onUpload() {},
   }));
-  const index5 = view.indexOf("Пункт 5 ·");
-  const index6 = view.indexOf("Пункт 6 ·");
+  const index5 = view.indexOf(`data-point-id="${p5.id}"`);
+  const index6 = view.indexOf(`data-point-id="${p6.id}"`);
   assert.ok(index5 !== -1 && index6 > index5);
   const card5 = view.slice(index5, index6);
   const card6 = view.slice(index6);

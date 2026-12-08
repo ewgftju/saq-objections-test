@@ -252,6 +252,47 @@
   border-bottom: 1px solid #e4e7ed;
   border-radius: 7px 7px 0 0;
   background: #f7f8fb;
+  justify-content: space-between;
+  gap: 16px;
+  list-style: none;
+  cursor: pointer;
+}
+.case-info-section-header::-webkit-details-marker,
+.case-review-point-header::-webkit-details-marker {
+  display: none;
+}
+.case-info-section-header:focus-visible,
+.case-review-point-header:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -3px;
+}
+.case-info-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.case-info-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.case-info-expand,
+.case-info-section:not([open]) > .case-info-section-header .case-info-collapse {
+  display: none;
+}
+.case-info-section:not([open]) > .case-info-section-header .case-info-expand {
+  display: inline;
+}
+.case-info-section:not([open]) > .case-info-section-header {
+  border-bottom: 0;
+  border-radius: 7px;
+}
+.case-info-section:not([open]) > .case-info-section-header .case-info-chevron,
+.case-review-point:not([open]) > .case-review-point-header .case-info-chevron {
+  transform: rotate(-90deg);
 }
 .case-info-section-header h3 {
   display: flex;
@@ -312,6 +353,88 @@
 .case-info-section-body > .notice:last-child {
   margin-bottom: 0;
 }
+.case-review-points {
+  display: grid;
+  gap: 16px;
+}
+.case-review-count {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.case-review-point {
+  min-width: 0;
+  border: 1px solid var(--line-soft);
+  border-radius: 7px;
+}
+.case-review-point-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 6px;
+  background: #f7fafc;
+  list-style: none;
+  cursor: pointer;
+}
+.case-review-point-title {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.case-review-point-title > strong {
+  color: var(--blue-dark);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.case-review-point-title > span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.case-review-point-body {
+  padding: 0 16px 16px;
+}
+.case-info-section .case-review-fields {
+  gap: 0 24px;
+}
+.case-review-fields > .fact {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.case-review-value,
+.case-review-value > span {
+  display: block;
+}
+.case-review-value + .case-review-value {
+  margin-top: 12px;
+}
+.case-review-evidence {
+  display: grid;
+  gap: 8px;
+}
+.case-review-evidence a {
+  width: fit-content;
+  max-width: 100%;
+  text-decoration: underline;
+}
+.case-point-description-editor,
+.case-review-comments {
+  margin-top: 16px;
+}
+.case-review-comments > summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 0.875rem;
+}
+.case-review-comments > .facts {
+  margin-top: 16px;
+}
+.case-review-comments p {
+  margin-top: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 1150px) {
   .case-info-section .case-overview-metadata {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -329,6 +452,15 @@
   .case-info-section .facts {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
+  }
+  .case-info-toggle {
+    font-size: 0;
+  }
+  .case-review-fields > .fact {
+    padding: 12px 0;
+  }
+  .case-info-section .case-review-fields {
+    gap: 0;
   }
 }
 .section-heading {
