@@ -1259,14 +1259,6 @@ export default function CaseWorkspace({
                     {isSubjectRole(role) && c.documents.some(document => document.kind === "attachment" && document.dataUrl) && <section className="request-documents-section"><h4>Приложения к обращению</h4><div className="request-documents-list">{c.documents.filter(document => document.kind === "attachment" && document.dataUrl).map((document, index) => <div className="request-document-row" key={index}><span>{document.filename || document.name}</span><a className="button" href={document.dataUrl} download={document.filename || document.name}>Скачать</a></div>)}</div></section>}
                     {["work", "deputy", "director", "demo-superuser"].includes(role) && <LanguageOverview c={c} />}
                     {c.affectedParties && <Notice>{c.affectedParties}</Notice>}
-                    {c.type === "notice" && (
-                      <Notice>
-                        На период рассмотрения возражения срок исполнения
-                        уведомления приостанавливается. Неоспоренные пункты
-                        учитываются отдельно. Применение меры по п. 28 Правил № 598
-                        также приостанавливается на этот период.
-                      </Notice>
-                    )}
                 </CaseInfoSection>
                 <CaseReviewInformation c={c} role={role} onSaveDescription={onSaveIssueDescription} />
               </>
