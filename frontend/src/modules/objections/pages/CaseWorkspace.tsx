@@ -282,16 +282,16 @@ function CaseObjectInformation({ c }: { c: ObjectionCase }) {
           <Fact label={`${applicantIdentifierType(c, "БИН/ИИН")} заявителя`} value={applicantBin || undefined} wide={!c.applicantIdentifierType} />
           <Fact label="Местонахождение — Русский" value={address("ru")} />
           <Fact label="Местонахождение — Қазақша" value={address("kk")} />
-          <Fact label="Представитель" value={c.applicant.trim() || undefined} wide />
+          <Fact label="Представитель" value={c.applicant.trim() || undefined} />
+          <Fact label="Доверенность" value={powerOfAttorney ? (powerOfAttorney.dataUrl
+            ? <a href={powerOfAttorney.dataUrl} download={powerOfAttorney.filename || powerOfAttorney.name}>{powerOfAttorney.filename || powerOfAttorney.name}</a>
+            : powerOfAttorney.filename || powerOfAttorney.name) : undefined} />
           <Fact label="Заявитель является представителем объекта аудита" value={isRepresentative ? "Да" : "Нет"} />
           <Fact label="Заявитель является объектом аудита" value={isAuditObject ? "Да" : "Нет"} />
           <Fact label="Наименование объекта аудита — Русский" value={auditObjectName("ru")} />
           <Fact label="Наименование объекта аудита — Қазақша" value={auditObjectName("kk")} />
           <Fact label="БИН/ИИН объекта аудита" value={auditObjectBin || undefined} wide />
           {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} wide />}
-          {powerOfAttorney && <Fact label="Доверенность" wide value={powerOfAttorney.dataUrl
-            ? <a href={powerOfAttorney.dataUrl} download={powerOfAttorney.filename || powerOfAttorney.name}>{powerOfAttorney.filename || powerOfAttorney.name}</a>
-            : powerOfAttorney.filename || powerOfAttorney.name} />}
         </div>
     </>
   );
