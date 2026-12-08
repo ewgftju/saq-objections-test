@@ -10,6 +10,12 @@ export const LANGUAGE_LABELS = { ru: "Русский", kk: "Қазақша" } as
 export function applicantNameFieldLabel(language: DocumentLanguage): string {
   return `Наименование заявителя — ${LANGUAGE_LABELS[language]}`;
 }
+export function auditObjectNameFieldLabel(language: DocumentLanguage): string {
+  return `Наименование объекта аудита — ${LANGUAGE_LABELS[language]}`;
+}
+export function locationFieldLabel(language: DocumentLanguage): string {
+  return `Местонахождение — ${LANGUAGE_LABELS[language]}`;
+}
 export function statementFieldLabel(language: DocumentLanguage): string {
   return `О чем заявление — ${LANGUAGE_LABELS[language]}`;
 }

@@ -10,7 +10,7 @@ import type {
 } from "../../../types";
 import { auditAuthorityKazakhName } from "../../../utils/auditAuthority";
 import { reportPointTitle, sourceViolationText, workAuditPointSource } from "../services/auditProgramResults";
-import { applicantArgumentFieldLabel, applicantNameFieldLabel, pointDescriptionFieldLabel, procurementSubjectFieldLabel, statementFieldLabel } from "../services/documentLanguage";
+import { applicantArgumentFieldLabel, applicantNameFieldLabel, auditObjectNameFieldLabel, locationFieldLabel, pointDescriptionFieldLabel, procurementSubjectFieldLabel, statementFieldLabel } from "../services/documentLanguage";
 import { dateObject } from "../services/deadlines";
 import { required } from "../services/workflow";
 import { nextCaseNumber } from "../services/caseNumbering";
@@ -129,14 +129,17 @@ export default function NewCaseModal({
   const [isApplicantRepresentative, setIsApplicantRepresentative] =
     useState(false);
   const [isApplicantAuditObject, setIsApplicantAuditObject] = useState(false);
-  const [applicantName, setApplicantName] = useState("");
+  const [applicantNames, setApplicantNames] = useState<Partial<Record<DocumentLanguage, string>>>({});
   const [appealLanguage, setAppealLanguage] = useState<DocumentLanguage | "">("");
   const language = appealLanguage || "ru";
   const [auditReport, setAuditReport] = useState<SubjectAuditReport>();
   const [auditRows, setAuditRows] = useState<Record<string, WorkAuditRow>>({});
-  const [manualAddress, setManualAddress] = useState("");
+  const [manualAddresses, setManualAddresses] = useState<Partial<Record<DocumentLanguage, string>>>({});
   const [applicantIdentifier, setApplicantIdentifier] = useState("");
-  const [auditObjectName, setAuditObjectName] = useState("");
+  const [auditObjectNames, setAuditObjectNames] = useState<Partial<Record<DocumentLanguage, string>>>({});
+  const applicantName = applicantNames[language] || "";
+  const manualAddress = manualAddresses[language] || "";
+  const auditObjectName = auditObjectNames[language] || "";
   const [auditObjectIdentifier, setAuditObjectIdentifier] = useState("");
   const [powerOfAttorneyFile, setPowerOfAttorneyFile] = useState<File | null>(
     null,
@@ -211,6 +214,8 @@ export default function NewCaseModal({
     ? "Дата первичного обращения в ДВГА/КВГА"
     : `Дата: ${sourceDocumentLabel}`;
   const applicantNameLabel = applicantNameFieldLabel(appealLanguage || "ru");
+  const auditObjectNameLabel = auditObjectNameFieldLabel(language);
+  const addressLabel = locationFieldLabel(language);
   const applicantIdentifierLabel = `${applicantIdentifierTypeValue} заявителя`;
   const updateRequirementFiles = (files: File[]) => {
     if (!files.length) return;
@@ -385,15 +390,17 @@ export default function NewCaseModal({
               appealDate,
               org: get("org", applicantNameLabel),
               orgTranslations: {
+                ...applicantNames,
                 ...(isAudit && isApplicantAuditObject ? auditReport?.orgTranslations : {}),
                 [language]: get("org", applicantNameLabel),
               },
               bin,
               applicantIdentifierType: applicantIdentifierTypeValue,
-              address: get("address", "Местонахождение"),
+              address: get("address", addressLabel),
               addressTranslations: {
+                ...manualAddresses,
                 ...(isAudit && isApplicantAuditObject ? auditReport?.addressTranslations : {}),
-                [language]: get("address", "Местонахождение"),
+                [language]: get("address", addressLabel),
               },
               applicant: String(data.get("applicant") || "").trim(),
               registered: state.date,
@@ -438,11 +445,12 @@ export default function NewCaseModal({
                   ? {
                       auditObjectName: get(
                         "auditObjectName",
-                        "Наименование объекта аудита",
+                        auditObjectNameLabel,
                       ),
                       auditObjectNameTranslations: {
+                        ...(isApplicantAuditObject ? applicantNames : auditObjectNames),
                         ...(isAudit ? auditReport?.orgTranslations : {}),
-                        [language]: get("auditObjectName", "Наименование объекта аудита"),
+                        [language]: get("auditObjectName", auditObjectNameLabel),
                       },
                       auditObjectBin,
                       applicantIsAuditObject: isApplicantAuditObject,
@@ -627,7 +635,7 @@ export default function NewCaseModal({
           <label className="field">
             <span>{applicantNameLabel}<span className="required"> *</span></span>
             <input name="org" type="text" required readOnly={isApplicantAuditObject && !!reportObjectName}
-              value={applicantNameValue} onChange={(event) => setApplicantName(event.target.value)} />
+              value={applicantNameValue} onChange={(event) => setApplicantNames(current => ({ ...current, [language]: event.target.value }))} />
           </label>
           <label className="field">
             <span>
@@ -664,7 +672,7 @@ export default function NewCaseModal({
                 onChange={(event) => {
                   setIsApplicantRepresentative(event.target.checked);
                   if (event.target.checked && isApplicantAuditObject) {
-                    setAuditObjectName(applicantName);
+                    setAuditObjectNames({ ...applicantNames, ...(isAudit ? auditReport?.orgTranslations : {}), [language]: applicantNameValue });
                     setAuditObjectIdentifier(applicantIdentifier);
                     setIsApplicantAuditObject(false);
                   }
@@ -682,7 +690,7 @@ export default function NewCaseModal({
                 <input type="checkbox" checked={isApplicantAuditObject} onChange={(event) => {
                   const checked = event.target.checked;
                   if (!checked) {
-                    setAuditObjectName(applicantName);
+                    setAuditObjectNames({ ...applicantNames, ...(isAudit ? auditReport?.orgTranslations : {}), [language]: applicantNameValue });
                     setAuditObjectIdentifier(applicantIdentifier);
                   } else {
                     setIsApplicantRepresentative(false);
@@ -755,10 +763,10 @@ export default function NewCaseModal({
           {hasSeparateAuditObject && (
             <>
               <label className="field">
-                <span>Наименование объекта аудита<span className="required"> *</span></span>
+                <span>{auditObjectNameLabel}<span className="required"> *</span></span>
                 <input name="auditObjectName" type="text" required readOnly={isApplicantAuditObject || !!reportObjectName}
                   value={reportObjectName || (isApplicantAuditObject ? applicantName : auditObjectName)}
-                  onChange={(event) => setAuditObjectName(event.target.value)} />
+                  onChange={(event) => setAuditObjectNames(current => ({ ...current, [language]: event.target.value }))} />
               </label>
               <label className="field">
                 <span>БИН/ИИН<span className="required"> *</span></span>
@@ -782,7 +790,7 @@ export default function NewCaseModal({
             },
             {
               name: "address",
-              label: "Местонахождение",
+              label: addressLabel,
               type: "text" as const,
             },
             {
@@ -792,9 +800,9 @@ export default function NewCaseModal({
             },
           ].map((field) => field.name === "address" ? (
             <label className="field" key={field.name}>
-              <span>Местонахождение <span className="required">*</span></span>
+              <span>{addressLabel} <span className="required">*</span></span>
               <input name="address" required readOnly={!!reportAddress} value={reportAddress || manualAddress}
-                onChange={event => setManualAddress(event.target.value)} />
+                onChange={event => setManualAddresses(current => ({ ...current, [language]: event.target.value }))} />
             </label>
           ) : (
             <Field

@@ -322,7 +322,6 @@ function CaseReviewPoint({ c, point, internal, onSaveDescription }: {
   const language = appealLanguage(c);
   const evidence = evidenceDocumentsForPoint(point, c.documents);
   const comments = values.comments;
-  const name = point.title || auditReportPointText(point.auditReportPoint, "name", language) || auditProgramResultText(point.auditProgramResult, "name", language);
   const visibleValues = (field: keyof typeof values.ru, targetLanguage: DocumentLanguage): PointReviewText[] => {
     if (internal) return values[targetLanguage][field];
     const text = field === "findings" ? sourceViolationText(point, targetLanguage)
@@ -341,7 +340,6 @@ function CaseReviewPoint({ c, point, internal, onSaveDescription }: {
       <summary className="case-review-point-header">
         <span className="case-review-point-title">
           <strong>Оспариваемый вопрос № {point.number}</strong>
-          {name && <span>{name}</span>}
         </span>
         <svg className="case-info-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </summary>

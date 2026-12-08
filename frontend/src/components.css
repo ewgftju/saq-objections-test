@@ -388,10 +388,6 @@
   font-size: 1rem;
   font-weight: 500;
 }
-.case-review-point-title > span {
-  font-size: 0.875rem;
-  color: var(--muted);
-}
 .case-review-point-body {
   padding: 0 16px 16px;
 }
