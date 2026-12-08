@@ -801,7 +801,7 @@ export type NewCaseInput = Pick<
   | "issues"
 > &
   Partial<
-    Pick<ObjectionCase, "procurement" | "affectedParties" | "agendaDetails" | "orgTranslations" | "addressTranslations">
+    Pick<ObjectionCase, "procurement" | "affectedParties" | "agendaDetails" | "orgTranslations" | "addressTranslations" | "statementTranslations">
   >;
 
 /** Реквизиты и пункты отчёта, доступные объекту для подачи обращения. */

@@ -1,4 +1,4 @@
-import { applicantArgumentFieldLabel, appealLanguage, documentLanguageLabel, languagesForDocument, pointDescriptionFieldLabel, procurementSubjectFieldLabel, statementFieldLabel } from "../services/documentLanguage";
+import { applicantArgumentFieldLabel, appealLanguage, documentLanguageLabel, languagesForDocument, pointDescriptionFieldLabel, statementFieldLabel } from "../services/documentLanguage";
 import { Fragment, useState, type ReactNode } from "react";
 import { Button, Modal, Notice, PageHeading } from "../../../components/ui";
 import { ProtocolVersions } from "../components/ProtocolVersions";
@@ -48,6 +48,7 @@ import { auditProgramResultText, auditReportPointText, sourceViolationText } fro
 import { casePointReview, type PointReviewText } from "../services/casePointReview";
 import { applicantRequirementFiles } from "../services/subjectAppealRequirements";
 import { evidenceDocumentsForPoint } from "../services/pointEvidence";
+import { appealSubjectFields, appealTypeLabel } from "../services/appealOverview";
 
 function isSyntheticExternalResponse(document: CaseDocument, request: CaseRequest) {
   return request.template === "other" && !request.saqRecipient && document.kind === "position" && !document.dataUrl && document.name === `Ответ ${request.recipient}`;
@@ -227,7 +228,7 @@ function Fact({
   return (
     <div className={`fact ${wide ? "full" : ""}`}>
       <span>{label}</span>
-      <strong>{value ?? "—"}</strong>
+      <strong>{typeof value === "string" && !value.trim() ? "—" : value ?? "—"}</strong>
     </div>
   );
 }
@@ -238,14 +239,6 @@ function LanguageOverview({ c }: { c: ObjectionCase }) {
     const text = value?.trim();
     if (text && text !== "—") records.push({ label: `${label} — ${language === "ru" ? "Русский" : "Қазақша"}${context ? ` (${context})` : ""}`, value: text });
   };
-  const languages = ["ru", "kk"] as const;
-  const version = c.meeting?.protocolVersions?.at(-1);
-  for (const language of languages) {
-    add("О чем заявление", language, c.statementTranslations?.[language], "справка");
-    const protocolStatement = version?.statementTranslations?.[language];
-    if (protocolStatement && protocolStatement !== c.statementTranslations?.[language]) add("О чем заявление", language, protocolStatement, "протокол");
-    add("Предмет государственной закупки", language, c.agendaDetails?.procurementSubjectTranslations?.[language]);
-  }
   add("Рекомендации протокола", "ru", c.meeting?.recommendations);
   add("Рекомендации протокола", "kk", c.meeting?.recommendationsKk);
   if (!records.length) return null;
@@ -278,15 +271,14 @@ function CaseObjectInformation({ c }: { c: ObjectionCase }) {
     (targetLanguage === language ? details?.auditObjectName?.trim() : "") ||
     (reportMatchesObject ? report?.orgTranslations?.[targetLanguage]?.trim() : "") ||
     (isAuditObject ? applicantName(targetLanguage) : undefined);
+  const powerOfAttorney = c.documents.find(document => document.kind === "attachment" && document.text === "Доверенность представителя");
 
   return (
-    <CaseInfoSection id="appeal-objects-heading" title="Информация об объектах">
+    <>
         <div className="facts case-overview-objects">
           <Fact label="Наименование заявителя — Русский" value={applicantName("ru")} />
           <Fact label="Наименование заявителя — Қазақша" value={applicantName("kk")} />
-          {c.applicantIdentifierType && (
-            <Fact label="Тип идентификатора заявителя" value={c.applicantIdentifierType} />
-          )}
+          <Fact label="Тип идентификатора заявителя" value={c.applicantIdentifierType} />
           <Fact label={`${applicantIdentifierType(c, "БИН/ИИН")} заявителя`} value={applicantBin || undefined} wide={!c.applicantIdentifierType} />
           <Fact label="Местонахождение — Русский" value={address("ru")} />
           <Fact label="Местонахождение — Қазақша" value={address("kk")} />
@@ -296,9 +288,45 @@ function CaseObjectInformation({ c }: { c: ObjectionCase }) {
           <Fact label="Наименование объекта аудита — Русский" value={auditObjectName("ru")} />
           <Fact label="Наименование объекта аудита — Қазақша" value={auditObjectName("kk")} />
           <Fact label="БИН/ИИН объекта аудита" value={auditObjectBin || undefined} wide />
+          {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} wide />}
+          {powerOfAttorney && <Fact label="Доверенность" wide value={powerOfAttorney.dataUrl
+            ? <a href={powerOfAttorney.dataUrl} download={powerOfAttorney.filename || powerOfAttorney.name}>{powerOfAttorney.filename || powerOfAttorney.name}</a>
+            : powerOfAttorney.filename || powerOfAttorney.name} />}
         </div>
-    </CaseInfoSection>
+    </>
   );
+}
+
+function CaseSubjectInformation({ c, role }: { c: ObjectionCase; role: Role }) {
+  const fields = appealSubjectFields(c);
+  const requirements = applicantRequirementFiles(c);
+  const internal = ["work", "deputy", "director", "demo-superuser"].includes(role);
+  const statementValues = (language: DocumentLanguage): PointReviewText[] => {
+    const original = language === appealLanguage(c) ? c.request : "";
+    const text = (internal ? c.statementTranslations?.[language] : undefined)?.trim() || original;
+    const values = text?.trim() ? [{ source: "Карточка обращения", text: text.trim() }] : [];
+    const protocolText = internal ? c.meeting?.protocolVersions?.at(-1)?.statementTranslations?.[language]?.trim() : undefined;
+    if (protocolText && protocolText !== text) values.push({ source: "Протокол", text: protocolText });
+    return values;
+  };
+  const attachments = isSubjectRole(role) ? c.documents.filter(document => document.kind === "attachment" && document.dataUrl) : [];
+  return <CaseInfoSection id="appeal-subject-heading" title="Предмет обращения">
+    <div className="facts case-overview-subject">
+      {fields.map((field, index) => <Fact key={`${field.label}-${index}`} {...field} />)}
+      {c.appealType === "Заявление"
+        ? (["ru", "kk"] as const).map(language => <Fact key={language} label={statementFieldLabel(language)} value={<ReviewValues items={statementValues(language)} />} />)
+        : <Fact label="Краткое описание" value={c.request} wide />}
+      <Fact label="Требования заявителя" wide value={requirements.length ? <span className="case-review-evidence">
+        {requirements.map((document, index) => <span key={`${document.filename}-${index}`}>{document.dataUrl
+          ? <a href={document.dataUrl} download={document.filename || document.name}>{document.filename || document.name}</a>
+          : document.filename || document.name}</span>)}
+      </span> : undefined} />
+      {c.subjectAppeal?.draft.circumstances && <Fact label="Обстоятельства" value={c.subjectAppeal.draft.circumstances} wide />}
+    </div>
+    {attachments.length > 0 && <section className="request-documents-section"><h4>Приложения к обращению</h4><div className="request-documents-list">{attachments.map((document, index) => <div className="request-document-row" key={index}><span>{document.filename || document.name}</span><a className="button" href={document.dataUrl} download={document.filename || document.name}>Скачать</a></div>)}</div></section>}
+    {internal && <LanguageOverview c={c} />}
+    {c.affectedParties && <Notice>{c.affectedParties}</Notice>}
+  </CaseInfoSection>;
 }
 
 function ReviewValues({ items }: { items: PointReviewText[] }) {
@@ -346,13 +374,13 @@ function CaseReviewPoint({ c, point, internal, onSaveDescription }: {
       <div className="case-review-point-body">
         <div className="facts case-review-fields">
           {pair("Описание оспариваемого вопроса", "descriptions")}
-          {internal && pair("Доводы ДАВГА", "davga")}
-          {pair("Нарушение", "findings")}
-          {internal && pair("Мотивированный ответ", "motivatedResponses")}
+          {pair("Довод заявителя", "arguments")}
           <Fact label="Доказательства" wide value={evidence.length
             ? <span className="case-review-evidence">{evidence.map((document, index) => <a key={document.evidenceAttachmentId || index} href={document.dataUrl} download={document.filename || document.name}>{document.filename || document.name}</a>)}</span>
             : point.evidenceAttachmentIds?.length ? "Файлы недоступны" : point.evidence?.trim() || undefined} />
-          {pair("Довод заявителя", "arguments")}
+          {pair("Нарушение, по которому поступило возражение", "findings")}
+          {internal && pair("Мотивированный ответ", "motivatedResponses")}
+          {internal && pair("Доводы ДАВГА", "davga")}
           {point.finding && <Fact label="Документы подтверждающие нарушение" value={point.finding} wide />}
           {point.amount > 0 && <Fact label="Сумма, тенге" value={formatMoney(point.amount)} />}
         </div>
@@ -388,7 +416,7 @@ function CaseReviewInformation({ c, role, onSaveDescription }: {
   const points = c.issues.filter(point => point.disputed);
   const otherPoints = c.issues.filter(point => !point.disputed);
   const internal = ["work", "deputy", "director", "demo-superuser"].includes(role);
-  return <CaseInfoSection id="appeal-review-heading" title="Сведения по рассмотрению обращения">
+  return <CaseInfoSection id="appeal-review-heading" title="Оспариваемые пункты">
     <div className="case-review-points">
       {points.length > 0 ? <p className="case-review-count">Оспариваемых вопросов: {points.length}</p> : <p className="muted">Оспариваемые вопросы не добавлены.</p>}
       {points.map(point => <CaseReviewPoint key={point.id} c={c} point={point} internal={internal} onSaveDescription={role === "work" ? onSaveDescription : undefined} />)}
@@ -895,27 +923,6 @@ export default function CaseWorkspace({
   onSaveIssueDescription?: (pointId: string, description: string) => void;
 }) {
   const [protocolHistoryOpen, setProtocolHistoryOpen] = useState(false);
-  const agendaDetails = c.agendaDetails;
-  const isActionComplaint = c.appealType === "Жалоба на действие/бездействие";
-  const actionAppealAuthorities = agendaDetails?.actionAppealAuthorities || [];
-  const requirementFiles = applicantRequirementFiles(c);
-  const powerOfAttorney = c.documents.find(
-    (document) =>
-      document.kind === "attachment" &&
-      document.text === "Доверенность представителя",
-  );
-  const decisionKindLabel =
-    agendaDetails?.decisionKind === "prescription-audit"
-      ? "Предписание на аудиторский отчет"
-      : agendaDetails?.decisionKind === "prescription-preventive"
-        ? "Предписание по профилактическому контролю"
-        : agendaDetails?.decisionKind === "preventive-control-act"
-          ? "Акт о результате профилактического контроля"
-          : agendaDetails?.decisionKind === "quality-control"
-            ? "Контроль качества"
-            : agendaDetails?.decisionKind === "administrative-act"
-              ? "Административный акт"
-              : undefined;
   const hideRequestBlocks =
     role === "commission" ||
     c.status === "documents_review" ||
@@ -1064,14 +1071,14 @@ export default function CaseWorkspace({
                       </Button>
                     </div>
                   )}
-                <CaseInfoSection id="appeal-details-heading" title="Сведения об обращении">
+                <CaseInfoSection id="appeal-details-heading" title="Карточка обращения">
                     <div className="facts case-overview-metadata">
                       <Fact
                         label="Вид обращения"
-                        value={c.appealType ?? TYPES[c.type]}
+                        value={appealTypeLabel(c)}
                       />
                       <Fact label="Номер обращения в системе" value={c.id} />
-                      {!isAuthorityRole(role) && !isCommission && <Fact label="Язык обращения" value={c.appealLanguage === "kk" ? "Казахский" : c.appealLanguage === "ru" ? "Русский" : "Не указан"} />}
+                      {!isAuthorityRole(role) && !isCommission && <Fact label="Язык обращения" value={c.appealLanguage === "kk" ? "Қазақша" : c.appealLanguage === "ru" ? "Русский" : "Не указан"} />}
                       <Fact
                         label="Портал/цифровая система, по которой поступило обращение"
                         value={c.channel}
@@ -1090,176 +1097,9 @@ export default function CaseWorkspace({
                         value={formatDate(c.document.received)}
                       />
                     </div>
+                    <CaseObjectInformation c={c} />
                 </CaseInfoSection>
-                <CaseObjectInformation c={c} />
-                <CaseInfoSection id="appeal-general-heading" title="Общая информация">
-                    <div className="facts case-overview-general">
-                      {c.postalAddress && <Fact label="Почтовый адрес" value={c.postalAddress} />}
-                      {powerOfAttorney && (
-                        <Fact
-                          label="Доверенность"
-                          value={
-                            powerOfAttorney.dataUrl ? (
-                              <a
-                                href={powerOfAttorney.dataUrl}
-                                download={
-                                  powerOfAttorney.filename || powerOfAttorney.name
-                                }
-                              >
-                                {powerOfAttorney.filename || powerOfAttorney.name}
-                              </a>
-                            ) : (
-                              powerOfAttorney.filename || powerOfAttorney.name
-                            )
-                          }
-                          wide
-                        />
-                      )}
-                      {!isActionComplaint && (
-                        <Fact
-                          label="Орган аудита (КВГА/ДВГА)"
-                          value={c.issuer}
-                          wide
-                        />
-                      )}
-                      {!isActionComplaint && c.document.number && (
-                        <Fact
-                          label={`Номер: ${c.document.name}`}
-                          value={c.document.number}
-                        />
-                      )}
-                      {!isActionComplaint && c.document.number && (
-                        <Fact
-                          label={`Дата: ${c.document.name}`}
-                          value={formatDate(c.document.date)}
-                        />
-                      )}
-                      {actionAppealAuthorities.flatMap((item, index) => [
-                        <Fact
-                          key={`action-issuer-${index}`}
-                          label={`Орган аудита (КВГА/ДВГА) ${index + 1}`}
-                          value={item.issuer}
-                          wide
-                        />,
-                        <Fact
-                          key={`action-number-${index}`}
-                          label={`Номер первичного обращения в ДВГА/КВГА ${index + 1}`}
-                          value={item.documentNumber}
-                        />,
-                        <Fact
-                          key={`action-date-${index}`}
-                          label={`Дата первичного обращения в ДВГА/КВГА ${index + 1}`}
-                          value={formatDate(item.documentDate)}
-                        />,
-                      ])}
-                      {isActionComplaint && (
-                        <Fact
-                          label="Связано с государственной закупкой"
-                          value={agendaDetails?.procurementNumber ? "Да" : "Нет"}
-                        />
-                      )}
-                      {c.type === "notice" && (
-                        <Fact label="Сумма, тенге" value={formatMoney(c.amount)} />
-                      )}
-                      {agendaDetails?.procurementMethod && (
-                        <Fact
-                          label="Способ закупки"
-                          value={agendaDetails.procurementMethod}
-                        />
-                      )}
-                      {agendaDetails?.customerName && (
-                        <Fact
-                          label="Наименование заказчика"
-                          value={agendaDetails.customerName}
-                          wide
-                        />
-                      )}
-                      {agendaDetails?.customerBin && (
-                        <Fact
-                          label="БИН заказчика"
-                          value={agendaDetails.customerBin}
-                        />
-                      )}
-                      {agendaDetails?.procurementNumber && (
-                        <Fact
-                          label="Номер государственной закупки"
-                          value={agendaDetails.procurementNumber}
-                        />
-                      )}
-                      {agendaDetails?.lotNumber && (
-                        <Fact label="Номер лота" value={agendaDetails.lotNumber} />
-                      )}
-                      {agendaDetails?.procurementSubject && (
-                        <Fact
-                          label={procurementSubjectFieldLabel(appealLanguage(c))}
-                          value={agendaDetails.procurementSubject}
-                          wide
-                        />
-                      )}
-                      {decisionKindLabel && (
-                        <Fact
-                          label="Вид обжалуемого решения"
-                          value={decisionKindLabel}
-                        />
-                      )}
-                      {agendaDetails?.relatedDocumentNumber && (
-                        <Fact
-                          label={
-                            agendaDetails.decisionKind === "prescription-audit"
-                              ? "Номер аудиторского отчета"
-                              : "Номер профилактического контроля"
-                          }
-                          value={agendaDetails.relatedDocumentNumber}
-                        />
-                      )}
-                      {agendaDetails?.relatedDocumentDate && (
-                        <Fact
-                          label={
-                            agendaDetails.decisionKind === "prescription-audit"
-                              ? "Дата подписания аудиторского отчета"
-                              : "Дата подписания профилактического контроля"
-                          }
-                          value={formatDate(agendaDetails.relatedDocumentDate)}
-                        />
-                      )}
-                      {requirementFiles.length > 0 && (
-                        <Fact
-                          label="Требования заявителя"
-                          value={requirementFiles.map((document, index) => (
-                            <span key={`${document.filename}-${index}`}>
-                              {index > 0 && ", "}
-                              {document.dataUrl ? (
-                                <a
-                                  href={document.dataUrl}
-                                  download={document.filename || document.name}
-                                >
-                                  {document.filename || document.name}
-                                </a>
-                              ) : (
-                                document.filename || document.name
-                              )}
-                            </span>
-                          ))}
-                          wide
-                        />
-                      )}
-                      <Fact
-                        label={
-                          c.appealType === "Заявление"
-                            ? statementFieldLabel(appealLanguage(c))
-                            : "Краткое описание"
-                        }
-                        value={c.request}
-                        wide
-                      />
-                      {c.subjectAppeal?.draft.circumstances && (
-                        <Fact label="Обстоятельства" value={c.subjectAppeal.draft.circumstances} wide />
-                      )}
-                    </div>
-                    {isSubjectRole(role) && c.documents.some(document => document.kind === "attachment" && document.dataUrl) && <section className="request-documents-section"><h4>Приложения к обращению</h4><div className="request-documents-list">{c.documents.filter(document => document.kind === "attachment" && document.dataUrl).map((document, index) => <div className="request-document-row" key={index}><span>{document.filename || document.name}</span><a className="button" href={document.dataUrl} download={document.filename || document.name}>Скачать</a></div>)}</div></section>}
-                    {["work", "deputy", "director", "demo-superuser"].includes(role) && <LanguageOverview c={c} />}
-                    {c.affectedParties && <Notice>{c.affectedParties}</Notice>}
-                </CaseInfoSection>
+                <CaseSubjectInformation c={c} role={role} />
                 <CaseReviewInformation c={c} role={role} onSaveDescription={onSaveIssueDescription} />
               </>
             )}

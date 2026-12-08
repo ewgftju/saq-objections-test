@@ -135,6 +135,9 @@ export default function NewCaseModal({
   const [auditReport, setAuditReport] = useState<SubjectAuditReport>();
   const [auditRows, setAuditRows] = useState<Record<string, WorkAuditRow>>({});
   const [manualAddresses, setManualAddresses] = useState<Partial<Record<DocumentLanguage, string>>>({});
+  const [statementTexts, setStatementTexts] = useState<Partial<Record<DocumentLanguage, string>>>({});
+  const [procurementSubjects, setProcurementSubjects] = useState<Partial<Record<DocumentLanguage, string>>>({});
+  const [requestSummary, setRequestSummary] = useState("");
   const [applicantIdentifier, setApplicantIdentifier] = useState("");
   const [auditObjectNames, setAuditObjectNames] = useState<Partial<Record<DocumentLanguage, string>>>({});
   const applicantName = applicantNames[language] || "";
@@ -286,7 +289,7 @@ export default function NewCaseModal({
   };
   const editAuditText = (rowId: string, field: "titles" | "arguments", value: string) => {
     setAuditRows(current => {
-      const row = current[rowId];
+      const row = current[rowId] || { sourceId: "", titles: {}, arguments: {} };
       return { ...current, [rowId]: { ...row, [field]: { ...row[field], [language]: value } } };
     });
   };
@@ -462,7 +465,7 @@ export default function NewCaseModal({
                         : {}),
                     }
                   : {}),
-                ...(isActionComplaint ? { actionAppealAuthorities } : {}),
+                ...(isActionComplaint ? { actionAppealAuthorities, ...(!hasProcurement && { actionComplaintSubtype: "non-procurement" as const }) } : {}),
                 ...(isActionComplaint && hasProcurement
                   ? {
                       procurementNumber: get(
@@ -474,6 +477,10 @@ export default function NewCaseModal({
                         "procurementSubject",
                         procurementSubjectFieldLabel(appealLanguage || "ru"),
                       ),
+                      procurementSubjectTranslations: {
+                        ...procurementSubjects,
+                        [language]: get("procurementSubject", procurementSubjectFieldLabel(language)),
+                      },
                     }
                   : {}),
                 ...(isDecisionComplaint
@@ -490,6 +497,9 @@ export default function NewCaseModal({
                   : {}),
               },
               request: get("request", appealType === "statement" ? statementFieldLabel(appealLanguage || "ru") : "Краткое описание"),
+              ...(appealType === "statement" && {
+                statementTranslations: { ...statementTexts, [language]: get("request", statementFieldLabel(language)) },
+              }),
               amount,
               issues: pointIds.map((pointId, index) => {
                 const defaultPointNumber = index + 1;
@@ -500,7 +510,7 @@ export default function NewCaseModal({
                 const id = source?.id ?? pointId;
                 const snapshot = source && workAuditPointSource(source);
                 const otherLanguage = language === "ru" ? "kk" : "ru";
-                const otherTitle = auditRows[pointId]?.titles[otherLanguage];
+                const otherTitle = auditRows[pointId]?.titles[otherLanguage] ?? (source ? reportPointTitle(source, otherLanguage) : undefined);
                 const otherArgument = auditRows[pointId]?.arguments[otherLanguage];
                 return {
                   id,
@@ -513,9 +523,9 @@ export default function NewCaseModal({
                   ...(snapshot && {
                     ...snapshot,
                     authorityFinding: sourceViolationText(snapshot, language),
-                    evidenceAttachmentIds: pointEvidenceFiles[index].map((_, i) => `${id}-file-${i + 1}`),
                   }),
-                  ...(source && (otherTitle !== undefined || otherArgument !== undefined) && {
+                  evidenceAttachmentIds: pointEvidenceFiles[index].map((_, i) => `${id}-file-${i + 1}`),
+                  ...((otherTitle !== undefined || otherArgument !== undefined) && {
                     translations: { [otherLanguage]: { title: otherTitle, argument: otherArgument } },
                   }),
                   argument: get(
@@ -542,10 +552,8 @@ export default function NewCaseModal({
                     file,
                     text: isAudit ? `Доказательства по пункту № ${c.issues[index].number}` : `Доказательства по оспариваемому пункту ${index + 1}`,
                     author: "Заявитель",
-                    ...(isAudit && {
-                      evidencePointId: c.issues[index].id,
-                      evidenceAttachmentId: c.issues[index].evidenceAttachmentIds![fileIndex],
-                    }),
+                    evidencePointId: c.issues[index].id,
+                    evidenceAttachmentId: c.issues[index].evidenceAttachmentIds![fileIndex],
                   })),
                 ),
                 ...(isApplicantRepresentative && powerOfAttorneyFile
@@ -1004,14 +1012,11 @@ export default function NewCaseModal({
                     required: false,
                   }}
                 />
-                <Field
-                  field={{
-                    name: "procurementSubject",
-                    label: procurementSubjectFieldLabel(appealLanguage || "ru"),
-                    type: "text",
-                    required: true,
-                  }}
-                />
+                <label className="field">
+                  <span>{procurementSubjectFieldLabel(language)} <span className="required">*</span></span>
+                  <input name="procurementSubject" required value={procurementSubjects[language] || ""}
+                    onChange={event => setProcurementSubjects(current => ({ ...current, [language]: event.target.value }))} />
+                </label>
               </div>
             )}
           </section>
@@ -1090,17 +1095,13 @@ export default function NewCaseModal({
           При выборе «SAQ» обращение сначала поступает директору ДАВГА для
           назначения исполнителя рабочего органа.
         </small>
-        <Field
-          field={{
-            name: "request",
-            label:
-              appealType === "statement"
-                ? statementFieldLabel(appealLanguage || "ru")
-                : "Краткое описание",
-            type: "textarea",
-            required: true,
-          }}
-        />
+        <label className="field">
+          <span>{appealType === "statement" ? statementFieldLabel(language) : "Краткое описание"} <span className="required">*</span></span>
+          <textarea name="request" rows={3} required value={appealType === "statement" ? statementTexts[language] || "" : requestSummary}
+            onChange={event => appealType === "statement"
+              ? setStatementTexts(current => ({ ...current, [language]: event.target.value }))
+              : setRequestSummary(event.target.value)} />
+        </label>
         <div className="point-evidence-field">
           <span>Требования заявителя</span>
           <label
@@ -1246,15 +1247,15 @@ export default function NewCaseModal({
                   <span>{pointDescriptionFieldLabel(language)} <span className="required">*</span></span>
                   <textarea name={`pointTitle_${pointId}`} rows={3} required
                     placeholder={sourcePoint && !sourceTitle ? "В ВГА нет наименования на этом языке. Введите описание." : undefined}
-                    value={isAudit ? row?.titles[language] ?? sourceTitle : undefined}
-                    onChange={isAudit ? event => editAuditText(pointId, "titles", event.target.value) : undefined} />
+                    value={row?.titles[language] ?? sourceTitle}
+                    onChange={event => editAuditText(pointId, "titles", event.target.value)} />
                 </label>
                 <label className="field">
                   <span>{applicantArgumentFieldLabel(language)} <span className="required">*</span></span>
                   <textarea name={`argument_${pointId}`} rows={3} required
                     placeholder="Укажите, с чем заявитель не согласен и почему"
-                    value={isAudit ? row?.arguments[language] ?? "" : undefined}
-                    onChange={isAudit ? event => editAuditText(pointId, "arguments", event.target.value) : undefined} />
+                    value={row?.arguments[language] ?? ""}
+                    onChange={event => editAuditText(pointId, "arguments", event.target.value)} />
                 </label>
                 <div className="point-evidence-field">
                   <span>Доказательства</span>
