@@ -8,6 +8,7 @@ import { addKvgaExamples } from "../services/kvgaExamples";
 import {
   distribute,
   authorityView,
+  isLastReviewer,
   recipients,
   syncAuthorityRequests,
   maySee,
@@ -85,6 +86,46 @@ test("Последний зампред не может отказаться, о
   h.run("d1", { kind: "restore" });
   h.run("d4", { kind: "reject", reason: "Ошибка" });
   assert.deepEqual(recipients(h.f), ["d1"]);
+});
+test("Единственный назначенный руководитель не может отклонить даже адресный запрос", () => {
+  const h = fixture(true);
+  h.run("d1", { kind: "assign", targets: ["audit"] });
+  assert.ok(isLastReviewer(h.f, "audit"));
+  assert.throws(
+    () => h.run("audit", { kind: "reject", reason: "Иное направление" }),
+    /Отклонить его нельзя/,
+  );
+  assert.deepEqual(recipients(h.f), ["d1", "audit"]);
+  h.run("d1", { kind: "redirect", to: "d2", reason: "Уточнено направление" });
+  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
+  assert.ok(!isLastReviewer(h.f, "desk"));
+  h.run("coordination", { kind: "reject", reason: "Камеральный контроль" });
+  assert.throws(
+    () => h.run("desk", { kind: "reject", reason: "Ошибка" }),
+    /Отклонить его нельзя/,
+  );
+  h.run("desk", { kind: "accept", to: "desk-0", confirmed: true });
+  assert.equal(h.f.executor, "desk-0");
+});
+test("Руководители разных зампредов учитываются вместе, зампреды — отдельно", () => {
+  const h = fixture();
+  const reject = { kind: "reject", reason: "Иное направление" } as const;
+  h.run("d1", { kind: "assign", targets: ["audit"] });
+  h.run("d2", { kind: "assign", targets: ["desk"] });
+  h.run("audit", reject);
+  assert.throws(() => h.run("desk", reject), /Отклонить его нельзя/);
+  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
+  h.run("desk", reject);
+  assert.ok(isLastReviewer(h.f, "coordination"));
+  for (const deputy of ["d1", "d4", "d5"]) h.run(deputy, reject);
+  assert.throws(() => h.run("d2", reject), /последний зампред/);
+  h.run("d1", { kind: "restore" });
+  assert.throws(() => h.run("coordination", reject), /Отклонить его нельзя/);
+  h.run("d1", { kind: "assign", targets: ["audit"] });
+  assert.ok(!isLastReviewer(h.f, "coordination"));
+  h.run("d1", reject);
+  assert.throws(() => h.run("coordination", reject), /Отклонить его нельзя/);
+  assert.deepEqual(recipients(h.f), ["d2", "coordination"]);
 });
 test("Параллельное отписание, изменение, возврат и единственное подтверждённое назначение", () => {
   const h = fixture();

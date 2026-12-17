@@ -63,6 +63,15 @@ export function recipients(f: Distribution): string[] {
     f.declined[d] ? [] : [d, ...(f.assignments[d] || [])],
   );
 }
+// Считаем зампредов и руководителей отдельно, по всем назначениям одного запроса.
+export function isLastReviewer(f: Distribution, actor: string) {
+  if (f.owner) return false;
+  const active = f.deputies.filter((id) => !f.declined[id]);
+  if (f.deputies.includes(actor))
+    return active.length === 1 && active[0] === actor;
+  const heads = new Set(active.flatMap((id) => f.assignments[id] || []));
+  return heads.size === 1 && heads.has(actor);
+}
 export function maySee(r: CaseRequest, actor: string) {
   const f = distribution(r);
   if (!f && isRequestForAuthority(r, "dvga")) return actor === dvgaHead;
@@ -357,10 +366,14 @@ export function distribute(
     }
     case "reject": {
       ensure(!current && !f.declined[actor]);
-      if (deputy) {
-        ensure(
-          !f.direct && f.deputies.some((id) => id !== actor && !f.declined[id]),
+      if (isLastReviewer(f, actor))
+        throw Error(
+          deputy
+            ? "Вы последний зампред по этому запросу. Отклонить его нельзя."
+            : "Запрос остался только у вашего управления. Отклонить его нельзя.",
         );
+      if (deputy) {
+        ensure(!f.direct);
         f.declined[actor] = requireReason();
         delete f.assignments[actor];
         text = "Запрос отклонён. " + reason;
