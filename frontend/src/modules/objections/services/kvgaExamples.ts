@@ -5,10 +5,14 @@ import {
 import type { DemoState } from "../../../types";
 import { applyAction } from "./workflow";
 
-export function addKvgaExamples(state: DemoState) {
+export function addKvgaExamples(
+  state: DemoState,
+  role: "kvga" | "dvga" = "kvga",
+) {
+  const recipient = role === "kvga" ? "КВГА" : "ДВГА по г. Астана";
   let next = structuredClone(state);
   const year = next.date.slice(0, 4);
-  for (const linked of [false, true]) {
+  for (const linked of role === "kvga" ? [false, true] : [true]) {
     const c = linked ? sharedAuditObjection() : sharedStatementApplication();
     const prefix = (linked ? "В" : "З") + "-" + year + "-";
     let n =
@@ -29,7 +33,7 @@ export function addKvgaExamples(state: DemoState) {
       c.document.date =
       c.document.received =
         next.date;
-    c.issuer = "КВГА";
+    c.issuer = recipient;
     c.status = "accepted";
     c.assignee = "Исполнитель рабочего органа";
     c.unread = false;
@@ -45,7 +49,7 @@ export function addKvgaExamples(state: DemoState) {
       : "Проверить применение коэффициента при расчёте сметы.";
     if (linked) {
       c.document.number = "АО-" + c.id.split("-").at(-1);
-      c.document.kvgaUnitId = "audit";
+      if (role === "kvga") c.document.kvgaUnitId = "audit";
     }
     c.history = [
       {
@@ -58,7 +62,7 @@ export function addKvgaExamples(state: DemoState) {
     c.documents = [];
     next.cases.unshift(c);
     const form = new FormData();
-    form.set("recipient", "КВГА");
+    form.set("recipient", recipient);
     form.set(
       "applicantName_kk",
       linked ? "«Оқу орталығы» ММ" : "«Оқу жобасы» ЖШС",

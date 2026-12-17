@@ -7,9 +7,9 @@ import {
 import { addKvgaExamples } from "../services/kvgaExamples";
 import {
   distribute,
-  kvgaView,
+  authorityView,
   recipients,
-  syncKvga,
+  syncAuthorityRequests,
   maySee,
   type Command,
 } from "../services/kvga";
@@ -17,13 +17,13 @@ import { applyAction } from "../services/workflow";
 
 function fixture(direct = false) {
   let state = addKvgaExamples(initialState());
-  syncKvga(state);
+  syncAuthorityRequests(state);
   const id = state.cases[direct ? 0 : 1].id;
   const c = () => state.cases.find((item) => item.id === id)!;
   const request = () => c().requests[0];
   function run(actor: string, cmd: Command) {
     state = distribute(state, id, request().id, actor, cmd);
-    syncKvga(state);
+    syncAuthorityRequests(state);
   }
   return {
     get state() {
@@ -55,7 +55,7 @@ function fixture(direct = false) {
         ])
           form.set(field + "_" + issue.id, "Ответ");
       state = applyAction(state, id, action, "kvga", form);
-      syncKvga(state);
+      syncAuthorityRequests(state);
     },
   };
 }
@@ -67,32 +67,32 @@ test("Адресный запрос направляется только кур
   assert.throws(() => h.run("d1", { kind: "reject", reason: "Ошибка" }));
   h.run("d1", { kind: "redirect", to: "d2", reason: "Иное управление" });
   assert.deepEqual(recipients(h.f), ["d2"]);
-  assert.equal(kvgaView(h.c, "d1").requests.length, 0);
+  assert.equal(authorityView(h.c, "d1").requests.length, 0);
 });
 test("Документ связан с исходным делом, распределение не зависит от вида обращения", () => {
   const h = fixture();
   delete h.r.kvga;
   h.c.document.sourceReportId = h.state.cases[0].id;
-  syncKvga(h.state);
+  syncAuthorityRequests(h.state);
   assert.deepEqual(recipients(h.f), ["d1"]);
 });
 test("Последний зампред не может отказаться, отказ можно отозвать", () => {
   const h = fixture();
-  assert.equal(recipients(h.f).length, 5);
-  for (const d of ["d1", "d2", "d3", "d4"])
+  assert.equal(recipients(h.f).length, 4);
+  for (const d of ["d1", "d2", "d5"])
     h.run(d, { kind: "reject", reason: "Не наше направление" });
-  assert.throws(() => h.run("d5", { kind: "reject", reason: "Ошибка" }));
+  assert.throws(() => h.run("d4", { kind: "reject", reason: "Ошибка" }));
   h.run("d1", { kind: "restore" });
-  h.run("d5", { kind: "reject", reason: "Ошибка" });
+  h.run("d4", { kind: "reject", reason: "Ошибка" });
   assert.deepEqual(recipients(h.f), ["d1"]);
 });
 test("Параллельное отписание, изменение, возврат и единственное подтверждённое назначение", () => {
   const h = fixture();
   assert.throws(() => h.run("d1", { kind: "assign", targets: ["desk"] }));
-  h.run("d1", { kind: "assign", targets: ["audit", "finance"] });
-  h.run("d1", { kind: "assign", targets: ["finance"] });
-  assert.ok(!maySee(h.r, "audit"));
-  h.run("d2", { kind: "assign", targets: ["desk", "procurement"] });
+  h.run("d4", { kind: "assign", targets: ["risk", "finance"] });
+  h.run("d4", { kind: "assign", targets: ["finance"] });
+  assert.ok(!maySee(h.r, "risk"));
+  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
   assert.throws(() => h.run("desk", { kind: "reject", reason: "  " }));
   h.run("desk", { kind: "reject", reason: "По закупкам" });
   assert.ok(!maySee(h.r, "desk"));
@@ -101,11 +101,11 @@ test("Параллельное отписание, изменение, возв�
     h.run("finance", { kind: "accept", to: "desk-1", confirmed: true }),
   );
   h.run("finance", { kind: "accept", to: "finance", confirmed: true });
-  assert.deepEqual(recipients(h.f), ["d1", "finance"]);
+  assert.deepEqual(recipients(h.f), ["d4", "finance"]);
   assert.throws(() =>
-    h.run("procurement", {
+    h.run("coordination", {
       kind: "accept",
-      to: "procurement",
+      to: "coordination",
       confirmed: true,
     }),
   );
@@ -113,7 +113,7 @@ test("Параллельное отписание, изменение, возв�
   assert.throws(() => h.respond("finance-1", "fill-request-response"));
   h.respond("finance", "fill-request-response");
   h.respond("finance", "approve-response");
-  h.respond("d1", "sign-response");
+  h.respond("d4", "sign-response");
   assert.ok(h.r.responseSigned);
 });
 test("Смена исполнителя, отказ и передача с подтверждением, черновиком и новым куратором", () => {
@@ -155,10 +155,10 @@ test("Смена исполнителя, отказ и передача с по�
 });
 test("Просроченные задания видны активным зампредам, уведомления не дублируются при загрузке", () => {
   const h = fixture();
-  h.run("d3", { kind: "reject", reason: "Не наше" });
+  h.run("d5", { kind: "reject", reason: "Не наше" });
   h.state.date = "2026-09-11";
-  syncKvga(h.state);
-  syncKvga(h.state);
+  syncAuthorityRequests(h.state);
+  syncAuthorityRequests(h.state);
   const repo = createDemoRepository({
     getItem: () => JSON.stringify(h.state),
     setItem() {},
@@ -174,7 +174,7 @@ test("Просроченные задания видны активным зам
         (n) => n.caseId === h.c.id && n.text.includes("Срок предоставления"),
       )
       .map((n) => n.kvgaActor),
-    ["d1", "d2", "d4", "d5"],
+    ["d1", "d2", "d4"],
   );
 });
 test("Изменение исполнителя после согласования сохраняет текст в черновик и требует новой подписи", () => {

@@ -1,4 +1,5 @@
-import { checkResponse, staffLabel } from "./kvga";
+import { checkResponse, distribution } from "./kvga";
+import { staffLabel } from "./authorityDirectory";
 import { applicantNameFieldLabel, appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, protocolIssuesWithTitles, certificateStatementSource, protocolStatementTranslation, certificateApplicantArgumentTranslation, protocolApplicantArgumentTranslation, LANGUAGE_LABELS, localizedCase, kazakhApplicantName, isAuditReport } from "./documentLanguage";
 import { CLOSED, OUTCOMES, ROLES } from "../../../data/constants";
 import { DEMO_USER } from "../../../config";
@@ -951,12 +952,14 @@ export function applyAction(
   if (!c) throw new Error("Обращение не найдено");
   if ((["meeting", "decision_project"].includes(c.status) || isMotivatedResponseStage(c)) && c.certificateChangeRequests?.at(-1)?.status === "pending" && action !== "review-certificate-change" && action !== "vote" && action !== "create-decision-project" && action !== "deliver" && action !== "upload")
     throw new Error("Сначала директор должен рассмотреть предложенные изменения справки");
-  const kvgaActor=role==="kvga" ? String(form.get("kvgaActor") || ""):"";
-  const kvgaId=role==="kvga" && ["subject-response","fill-request-response","approve-response","sign-response"].includes(action) ? String(form.get("requestId")||""):"";
-  const forAction=kvgaId ? {...c,requests:c.requests.filter(item=>item.id===kvgaId)} : c;
-  if(role==="kvga" && ["subject-response","fill-request-response","approve-response","sign-response"].includes(action) && forAction.requests.some(r=>r.kvga)){
-    if(!kvgaId || !kvgaActor) throw Error("Выберите сотрудника и запрос КВГА.");
-    checkResponse(forAction.requests[0],kvgaActor,action);
+  const authorityRoleSelected = role === "dvga" || role === "kvga";
+  const authorityActor = authorityRoleSelected ? String(form.get("authorityActor") || form.get("kvgaActor") || "") : "";
+  const answering = authorityRoleSelected && ["subject-response","fill-request-response","approve-response","sign-response"].includes(action);
+  const authorityId = answering ? String(form.get("requestId") || "") : "";
+  const forAction = authorityId ? {...c, requests:c.requests.filter(item=>item.id===authorityId)} : c;
+  if (answering && forAction.requests.some(distribution)) {
+    if (!authorityId || !authorityActor) throw Error("Выберите сотрудника и запрос.");
+    checkResponse(forAction.requests[0],authorityActor,action);
   }
   const selectedSubjectAction = isSubjectRole(role) && form.get("requestId") ? saqResponseAction(c, role, String(form.get("requestId"))) : null;
   const available = [selectedSubjectAction, nextAction(forAction, role), ...additionalActions(forAction)].find(
@@ -3211,7 +3214,7 @@ export function applyAction(
 
   c.history.push({
     date,
-    actor: kvgaActor ? staffLabel(kvgaActor) : ROLES[role],
+    actor: authorityActor ? staffLabel(authorityActor) : ROLES[role],
     title,
     text: note || "Действие учтено в деле.",
   });

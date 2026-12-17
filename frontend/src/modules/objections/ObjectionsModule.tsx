@@ -1,5 +1,5 @@
-import KvgaPanel, { KvgaStaff } from "./components/KvgaPanel";
-import { distribute, checkResponse, kvgaView, maySee } from "./services/kvga";
+import AuthorityPanel, { AuthorityStaff, KvgaDirectory } from "./components/KvgaPanel";
+import { distribute, checkResponse, authorityView, maySee, distribution } from "./services/kvga";
 import { addKvgaExamples } from "./services/kvgaExamples";
 import { useState } from "react";
 import AppShell, { canViewBusinessProcesses } from "../../components/AppShell";
@@ -326,13 +326,16 @@ export default function ObjectionsModule() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dialogError, setDialogError] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [actor,setActor]=useState("d1");
-  const kvga=model.role==="kvga";
-  const cabinetCases=kvga ? model.state.cases.map(item=>kvgaView(item,actor)) : model.state.cases;
+  const [kvgaActor,setKvgaActor]=useState("d1");
+  const [dvgaActor,setDvgaActor]=useState("dvga");
+  const authority = model.role==="kvga" || model.role==="dvga" ? model.role : undefined;
+  const actor = authority==="dvga" ? dvgaActor : kvgaActor;
+  const setActor = authority==="dvga" ? setDvgaActor : setKvgaActor;
+  const cabinetCases=authority ? model.state.cases.map(item=>authorityView(item,actor)) : model.state.cases;
   const c = cabinetCases.find((item) => item.id === model.route.caseId);
   const visibleCases = cabinetCases.filter((item) => caseVisibleToRole(item, model.role));
-  const notified=(n:DemoState["notifications"][number])=>n.kvgaActor ? kvga && n.kvgaActor===actor :
-    kvga ? n.recipientRole==="kvga" && !!n.kind : true;
+  const notified=(n:DemoState["notifications"][number])=>n.kvgaActor ? n.recipientRole===authority && n.kvgaActor===actor :
+    authority ? n.recipientRole===authority && !!n.kind : true;
   const notifications=model.state.notifications.filter(notified);
   const activeCommissionMember =
     COMMISSION_ATTENDANCE_MEMBERS.find(
@@ -349,7 +352,7 @@ export default function ObjectionsModule() {
     setDialogError("");
   };
   const openCase = (c: ObjectionCase, initialTab?: CaseTab, requestId?: string) => {
-    if(kvga && !kvgaView(c,actor).requests.length && !hasFinalResponseForRecipient(c,"kvga")){
+    if(authority && !authorityView(c,actor).requests.length && !hasFinalResponseForRecipient(c,authority)){
       model.setToast("У этого сотрудника нет активного задания по запросу.");
       return;
     }
@@ -1085,9 +1088,9 @@ export default function ObjectionsModule() {
   async function submitAction(action: Action, form: FormData) {
     if (!c) return;
     const selectedRequestId = (dialog?.type === "action" ? dialog.requestId : undefined) || model.route.requestId;
-    if (kvga && selectedRequestId) {
+    if (authority && selectedRequestId) {
       form.set("requestId",selectedRequestId);
-      form.set("kvgaActor",actor);
+      form.set("authorityActor",actor);
     }
     if (isSubjectRole(model.role) && selectedRequestId && ["subject-response", "approve-response", "sign-response"].includes(action)) form.set("requestId", selectedRequestId);
     // In the Appeals Commission cabinet a member votes only on their own behalf.
@@ -1216,7 +1219,7 @@ export default function ObjectionsModule() {
     );
     const responseRequestIdBeforeAction =
       action === "fill-request-response"
-        ? (kvga && selectedRequestId) || c.requests.find(
+        ? (authority && selectedRequestId) || c.requests.find(
             (request) =>
               !request.responded &&
               request.template !== "other" &&
@@ -2070,9 +2073,9 @@ export default function ObjectionsModule() {
     const target = next.cases.find(item => item.id === caseId);
     if (!target) throw new Error("Обращение не найдено");
     const selected=dialog?.type==="action"?dialog.requestId:undefined;
-    const request = target.requests.find(item => (!kvga || item.id===selected) && !item.cancelled && item.template!=="other" && !item.responded && item.sent && /ДВГА|КВГА/.test(item.recipient) && (model.role === "demo-superuser" || (model.role === "dvga" || model.role === "kvga") && item.recipient.includes(model.role === "kvga" ? "КВГА" : "ДВГА")));
+    const request = target.requests.find(item => (!authority || item.id===selected) && !item.cancelled && item.template!=="other" && !item.responded && item.sent && /ДВГА|КВГА/.test(item.recipient) && (model.role === "demo-superuser" || (model.role === "dvga" || model.role === "kvga") && item.recipient.includes(model.role === "kvga" ? "КВГА" : "ДВГА")));
     if (!request) throw new Error("Нет доступного запроса для сохранения черновика");
-    if(kvga) checkResponse(request,actor,"fill-request-response");
+    if(authority) checkResponse(request,actor,"fill-request-response");
     request.responseDraft = { values: Object.fromEntries([...form.entries()].filter(([name, value]) => typeof value === "string" && /^authority(Finding|Response)/u.test(name)).map(([name,value]) => [name,String(value)])), savedAt: next.date };
     model.commit(next, "Черновик ответа сохранён");
   }
@@ -2106,12 +2109,12 @@ export default function ObjectionsModule() {
                   notification.kind !== "agenda-signed"),
         ).length
       }
-      staffControl={kvga && <KvgaStaff actor={actor} onSelect={id=>{
+      staffControl={authority && <AuthorityStaff role={authority} actor={actor} onSelect={id=>{
         model.setToast("");
         setActor(id);
-        if(model.route.page==="detail" && c && !kvgaView(model.state.cases.find(item=>item.id===c.id)!,id).requests.length) model.navigate({page:"registry"});
+        if(model.route.page==="detail" && c && !authorityView(model.state.cases.find(item=>item.id===c.id)!,id).requests.length) model.navigate({page:"registry"});
       }}/>}
-      onRoleChange={role=>{model.setRole(role);if(role==="kvga")model.navigate({page:"registry"})}}
+      onRoleChange={role=>{model.setRole(role);if(role==="kvga" || role==="dvga")model.navigate({page:"registry"})}}
       onNavigate={(next) =>
         next.page === "notifications"
           ? openNotifications()
@@ -2124,12 +2127,16 @@ export default function ObjectionsModule() {
       onCommissionMemberChange={setActiveCommissionMember}
     >
       {model.error && <Notice tone="amber">{model.error}</Notice>}
-      {kvga && model.route.page==="registry" &&
-        <div className="kv-demo"><span>Для проверки распределения можно добавить адресный и общий запросы.</span>
+      {authority==="dvga" && model.route.page==="registry" &&
+        <div className="kv-demo"><span>Новый запрос поступит руководителю ДВГА.</span>
+          <Button onClick={()=>{model.commit(addKvgaExamples(model.state,"dvga"),"Добавлен запрос для руководителя ДВГА");setActor("dvga")}}>Добавить демозапрос</Button>
+        </div>}
+      {authority==="kvga" && model.route.page==="registry" &&
+        <div className="kv-demo"><KvgaDirectory/>
           <Button onClick={()=>{const next=addKvgaExamples(model.state);model.commit(next,"Добавлены два запроса для проверки распределения");setActor("d1")}}>Добавить два демозапроса</Button>
         </div>}
       {model.route.page === "registry" && (
-        <CasesList key={kvga?actor:model.role}
+        <CasesList key={authority?actor:model.role}
           cases={
             model.role === "commission"
               ? visibleCases.filter((item) =>
@@ -2158,7 +2165,7 @@ export default function ObjectionsModule() {
       )}
       {model.route.page === "detail" &&
         (c ? (
-          kvga && !c.requests.length && !hasFinalResponseForRecipient(c,"kvga") ? (
+          authority && !c.requests.length && !hasFinalResponseForRecipient(c,authority) ? (
             <Notice>У сотрудника нет заданий по этому запросу. <Button onClick={()=>model.navigate({page:"registry"})}>Открыть реестр</Button></Notice>
           ) : !caseVisibleToRole(c, model.role) ? (
             <Notice tone="amber">
@@ -2179,8 +2186,8 @@ export default function ObjectionsModule() {
               date={model.state.date}
               tab={model.route.tab || "review"}
               role={model.role}
-              kvgaTasks={kvga ? c.requests.filter(r=>r.kvga && !r.responseSigned).map(r=>
-                <KvgaPanel key={c.id+r.id+actor} r={r} actor={actor} date={model.state.date}
+              kvgaTasks={authority ? c.requests.filter(r=>distribution(r) && !r.responseSigned).map(r=>
+                <AuthorityPanel key={c.id+r.id+actor} r={r} actor={actor} date={model.state.date}
                   onChange={(id,cmd)=>{
                     const next=distribute(model.state,c.id,id,actor,cmd);
                     model.commit(next,"Распределение запроса обновлено");
@@ -2190,8 +2197,8 @@ export default function ObjectionsModule() {
                     if(action==="approve-response" || action==="sign-response"){
                       const form=new FormData();
                       form.set("requestId",r.id);
-                      form.set("kvgaActor",actor);
-                      try{model.commit(applyAction(model.state,c.id,action,"kvga",form),action==="approve-response"?"Ответ согласован":"Ответ подписан и направлен")}
+                      form.set("authorityActor",actor);
+                      try{model.commit(applyAction(model.state,c.id,action,authority,form),action==="approve-response"?"Ответ согласован":"Ответ подписан и направлен")}
                       catch(e){model.setToast(e instanceof Error?e.message:"Не удалось обработать ответ")}
                     }else setDialog({type:"action",action,requestId:r.id});
                   }}
@@ -2465,11 +2472,11 @@ export default function ObjectionsModule() {
           </Notice>
         ))}
       {model.route.page === "sources" && <SourcesPage />}
-      {dialog?.type === "action" && c && (!kvga || c.requests.some(r=>r.id===dialog.requestId && r.kvga?.executor===actor)) && (
+      {dialog?.type === "action" && c && (!authority || c.requests.some(r=>r.id===dialog.requestId && distribution(r)?.executor===actor)) && (
         <ActionModal
           key={`${c.id}-${dialog.action}-${dialog.requestId || ""}`}
           action={dialog.action}
-          c={kvga && dialog.requestId ? {...c,requests:c.requests.filter(r=>r.id===dialog.requestId)}:c}
+          c={authority && dialog.requestId ? {...c,requests:c.requests.filter(r=>r.id===dialog.requestId)}:c}
           date={model.state.date}
           role={model.role}
           requestId={dialog.requestId}

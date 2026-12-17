@@ -1,4 +1,5 @@
-import { person } from "../services/kvga";
+import { person } from "../services/authorityDirectory";
+import { distribution } from "../services/kvga";
 import { useMemo, useState } from "react";
 import { Button, PageHeading } from "../../../components/ui";
 import { CLOSED, TYPES } from "../../../data/constants";
@@ -12,7 +13,6 @@ import {
   authorityStatusRequest,
   caseStatusLabelForRole,
   isRequestForAuthority,
-  isAuditAuthorityForCase,
 } from "../services/statusPresentation";
 
 const APPEAL_TYPE_OPTIONS = [
@@ -243,7 +243,7 @@ function InternalCasesList({
         ? c.status === "paused"
           ? null
           : reviewDeadline(c)
-        : authorityRole && role !== "kvga" && !isAuditAuthorityForCase(c, role) ? null : executionDeadline(c, role);
+        : executionDeadline(c, role);
     return [...filtered].sort((left, right) => {
       const leftDeadline = deadline(left);
       const rightDeadline = deadline(right);
@@ -537,7 +537,8 @@ function InternalCasesList({
                 const unread =
                   ((role === "demo-superuser" || role === "director") && c.unread) ||
                   ((role === "demo-superuser" || role === "work") && c.unreadForAssignee);
-                const flow = role === "kvga" ? authorityStatusRequest(c,role)?.kvga : undefined;
+                const request = authorityRole ? authorityStatusRequest(c,role) : undefined;
+                const flow = request && distribution(request);
                 const visibleStatus = caseStatusLabelForRole(c, role);
                 const completedForRole = authorityRole
                   ? visibleStatus === "Ответ направлен"
@@ -580,7 +581,7 @@ function InternalCasesList({
                   </td>
                   {!subjectRole && <td>
                     {(() => {
-                      const deadline = authorityRole && role !== "kvga" && !isAuditAuthorityForCase(c, role) ? null : executionDeadline(c, role);
+                      const deadline = executionDeadline(c, role);
                       return deadline ? (
                         <strong
                           className={

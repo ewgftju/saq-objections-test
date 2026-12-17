@@ -417,6 +417,7 @@ export interface HearingSupplement {
 
 export interface CaseRequest {
   kvga?: import("./modules/objections/services/kvga").Distribution;
+  dvga?: import("./modules/objections/services/kvga").Distribution;
   responseDraft?: { values: Record<string, string>; savedAt: string };
   id: string;
   /** Системный номер запроса в рамках обращения. */

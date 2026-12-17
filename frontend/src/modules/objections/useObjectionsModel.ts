@@ -1,4 +1,4 @@
-import { syncKvga } from "./services/kvga";
+import { syncAuthorityRequests } from "./services/kvga";
 import { useEffect, useState } from "react";
 import {
   createDemoRepository,
@@ -201,14 +201,14 @@ export function useObjectionsModel() {
       };
     }
   });
-  const [state, setState] = useState(() => { const initial=structuredClone(loaded.state); syncKvga(initial); return initial; });
+  const [state, setState] = useState(() => { const initial=structuredClone(loaded.state); syncAuthorityRequests(initial); return initial; });
   // Снимаем задания при изменении распределения в соседней вкладке этого же макета.
   useEffect(()=>{
     const update=(event:StorageEvent)=>{
       if(event.key!==STORAGE_KEY || !event.newValue)return;
       try{
         const incoming=createDemoRepository(localStorage).load();
-        syncKvga(incoming);
+        syncAuthorityRequests(incoming);
         setState(incoming);
       }catch{setError("Не удалось обновить данные другой вкладки.");}
     };
@@ -244,7 +244,7 @@ export function useObjectionsModel() {
   }
   function commit(next: DemoState, message: string) {
     const synchronized = synchronizeUpcomingMeetingCases(structuredClone(next));
-    syncKvga(synchronized);
+    syncAuthorityRequests(synchronized);
     createDemoRepository(localStorage).save(synchronized);
     setState(synchronized);
     setError("");

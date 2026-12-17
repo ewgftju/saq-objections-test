@@ -183,3 +183,14 @@
     margin-bottom: 0;
   }
 }
+.kv-directory {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.45;
+}
+.kv-directory p { color: #496479; margin: 0 0 10px; }
+.kv-directory section { border-top: 1px solid var(--line); padding: 12px 0; }
+.kv-directory h3 { color: var(--blue-dark); font-size: 16px; margin: 0 0 8px; }
+.kv-directory section > div { padding: 4px 12px; border-left: 3px solid #cee2f0; }
+.kv-directory section > div + div { margin-top: 7px; }
+.kv-directory strong { display: block; font-weight: 500; color: #496479; }

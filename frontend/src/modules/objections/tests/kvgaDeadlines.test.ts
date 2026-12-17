@@ -5,14 +5,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { initialState } from "../../../api/objectionsRepository";
 import type { ObjectionCase } from "../../../types";
 import CaseWorkspace from "../pages/CaseWorkspace";
-import { distribute, kvgaView, syncKvga } from "../services/kvga";
+import {
+  distribute,
+  authorityView,
+  syncAuthorityRequests,
+} from "../services/kvga";
 import { addKvgaExamples } from "../services/kvgaExamples";
 import { executionDeadline } from "../services/deadlines";
 
 function card(c: ObjectionCase, actor: string) {
   return renderToStaticMarkup(
     createElement(CaseWorkspace, {
-      c: kvgaView(c, actor),
+      c: authorityView(c, actor),
       role: "kvga",
       tab: "review",
       kvgaTasks: "КВГА",
@@ -34,7 +38,7 @@ for (const direct of [false, true]) {
     const r = c.requests[0];
     r.sent = "2026-12-15";
     state.date = "2026-12-17";
-    syncKvga(state);
+    syncAuthorityRequests(state);
     const check = (actor: string) => {
       const html = card(state.cases[index], actor);
       assert.match(html, /<h3>Сроки<\/h3>/);
@@ -45,7 +49,7 @@ for (const direct of [false, true]) {
         /Срок рассмотрения|>Обращение<\/button>|Вручение результата/,
       );
       assert.equal(
-        executionDeadline(kvgaView(state.cases[index], actor), "kvga"),
+        executionDeadline(authorityView(state.cases[index], actor), "kvga"),
         "2026-12-18",
       );
     };
@@ -101,7 +105,7 @@ test("По дополнительному запросу КВГА видны т�
     saqRecipient: "dvga",
     sent: "2026-09-01",
   });
-  syncKvga(state);
+  syncAuthorityRequests(state);
   const html = card(c, "d1");
   assert.match(html, /Поступило<\/span><strong>08\.09\.2026/);
   assert.match(html, /Исполнить до<\/span><strong>10\.09\.2026/);

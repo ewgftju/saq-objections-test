@@ -5,56 +5,101 @@ import { formatDate } from "../../../utils/dateFormat";
 import { addWorkdays } from "../services/deadlines";
 import {
   deputies,
+  dvgaHead,
   person,
   staffOf,
   unitById,
   units,
-  responseTask,
-  type Command,
-} from "../services/kvga";
+  unassignedUnits,
+  staffLabel,
+} from "../services/authorityDirectory";
+import { distribution, responseTask, type Command } from "../services/kvga";
 import "./KvgaPanel.css";
 
-const deputyNames: Record<string, string> = {
-  d1: "Аудит соответствия и АФО",
-  d2: "Камеральный контроль и госзакупки",
-  d3: "Контроль качества",
-  d4: "Цифровизация и анализ рисков",
-  d5: "Юридическое управление",
-};
-export function KvgaStaff({
+export function KvgaDirectory() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Структура КВГА</Button>
+      {open && (
+        <Modal title="Структура КВГА" onClose={() => setOpen(false)}>
+          <div className="kv-directory">
+            <p>
+              Управления сопоставлены с заместителями председателя по
+              направлениям работы на{" "}
+              <a
+                href="https://www.gov.kz/org/kvga/about/structure?lang=ru"
+                target="_blank"
+                rel="noreferrer"
+              >
+                gov.kz
+              </a>
+              . Исполнители тестовые.
+            </p>
+            {[...deputies, ""].map((id) => (
+              <section key={id}>
+                <h3>{id ? person(id) : "Курирующий зампред не указан"}</h3>
+                {!id && (
+                  <p>
+                    Эти управления пока не участвуют в распределении запросов.
+                  </p>
+                )}
+                {(id
+                  ? units.filter((u) => u.deputy === id)
+                  : unassignedUnits
+                ).map((u) => (
+                  <div key={u.name}>
+                    {u.name}
+                    <strong>{u.head}</strong>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+export function AuthorityStaff({
+  role,
   actor,
   onSelect,
 }: {
+  role: "kvga" | "dvga";
   actor: string;
   onSelect: (id: string) => void;
 }) {
+  const option = (id: string) => (
+    <option key={id} value={id}>
+      {staffLabel(id)}
+    </option>
+  );
   return (
     <label className="commission-member-control kv-person">
-      <span>Сотрудник КВГА</span>
+      <span>Сотрудник {role === "dvga" ? "ДВГА" : "КВГА"}</span>
       <select value={actor} onChange={(e) => onSelect(e.target.value)}>
-        <optgroup label="Заместители председателя">
-          {deputies.map((d) => (
-            <option value={d} key={d}>
-              {person(d)} · {deputyNames[d]}
-            </option>
-          ))}
-        </optgroup>
-        <optgroup label="Руководители управлений">
-          {units.map((u) => (
-            <option key={u.id} value={u.id}>
-              Руководитель · {u.head} · {u.name}
-            </option>
-          ))}
-        </optgroup>
-        {units.map((u) => (
-          <optgroup key={u.id} label={u.name}>
-            {staffOf(u.id).map((s) => (
-              <option key={s.id} value={s.id}>
-                Исполнитель · {s.name} · {u.name}
-              </option>
+        {role === "dvga" ? (
+          <>
+            {option(dvgaHead)}
+            {staffOf(dvgaHead).map((s) => option(s.id))}
+          </>
+        ) : (
+          <>
+            <optgroup label="Заместители председателя">
+              {deputies.map(option)}
+            </optgroup>
+            <optgroup label="Руководители управлений">
+              {units.map((u) => option(u.id))}
+            </optgroup>
+            {units.map((u) => (
+              <optgroup key={u.id} label={u.short}>
+                {staffOf(u.id).map((s) => option(s.id))}
+              </optgroup>
             ))}
-          </optgroup>
-        ))}
+          </>
+        )}
       </select>
     </label>
   );
@@ -68,14 +113,15 @@ type Props = {
   onChange: (id: string, cmd: Command) => void;
   onRespond: (action: Action) => void;
 };
-export default function KvgaPanel({
+export default function AuthorityPanel({
   r,
   actor,
   date,
   onChange,
   onRespond,
 }: Props) {
-  const f = r.kvga!;
+  const f = distribution(r)!;
+  const dvga = !!r.dvga;
   const [kind, setKind] = useState<Kind>();
   const [error, setError] = useState("");
   const [targets, setTargets] = useState<string[]>([]);
@@ -96,6 +142,7 @@ export default function KvgaPanel({
   const due = addWorkdays(r.sent!, 2);
   const task = responseTask(r);
   const labels: Record<Kind, string> = {
+    appoint: "Назначить исполнителя",
     assign: selected.length ? "Изменить распределение" : "Отписать",
     reject: "Отклонить",
     restore: "Отозвать отклонение",
@@ -124,7 +171,8 @@ export default function KvgaPanel({
     ["reject", "redirect", "transfer", "change", "declineTransfer"].includes(
       kind,
     );
-  const needsExecutor = kind === "accept" || kind === "change";
+  const needsExecutor =
+    kind === "appoint" || kind === "accept" || kind === "change";
   const disabled =
     (needsReason && !reason.trim()) ||
     (kind === "assign" &&
@@ -134,21 +182,24 @@ export default function KvgaPanel({
     (kind === "accept" && !confirmed) ||
     (kind === "change" && to === f.executor) ||
     ((needsExecutor || kind === "transfer" || kind === "redirect") && !to);
-  const title = incoming
-    ? "Вам предлагают принять запрос"
-    : pending
-      ? "Ожидается подтверждение передачи"
-      : owner
-        ? task?.actor === actor
-          ? task.label
-          : "Запрос в работе"
-        : declined
-          ? "Вы отклонили запрос"
-          : deputy
-            ? selected.length
-              ? "Ожидается решение управления"
-              : "Распределите запрос"
-            : "Определите компетенцию управления";
+  const title =
+    dvga && !f.executor
+      ? "Назначьте исполнителя"
+      : incoming
+        ? "Вам предлагают принять запрос"
+        : pending
+          ? "Ожидается подтверждение передачи"
+          : owner || dvga
+            ? task?.actor === actor
+              ? task.label
+              : "Запрос в работе"
+            : declined
+              ? "Вы отклонили запрос"
+              : deputy
+                ? selected.length
+                  ? "Ожидается решение управления"
+                  : "Распределите запрос"
+                : "Определите компетенцию управления";
   return (
     <section className="kv-flow">
       <div className="kv-head">
@@ -161,7 +212,13 @@ export default function KvgaPanel({
           {formatDate(due)}
         </span>
       </div>
-      {!owner && (
+      {dvga && f.executor && (
+        <div className="kv-line">
+          <span>Исполнитель</span>
+          <strong>{person(f.executor)}</strong>
+        </div>
+      )}
+      {!dvga && !owner && (
         <p>
           {f.direct
             ? "Адресный запрос · " +
@@ -222,7 +279,11 @@ export default function KvgaPanel({
         </p>
       )}
       <div className="kv-actions">
-        {!owner &&
+        {dvga &&
+          actor === dvgaHead &&
+          (f.executor ? button("change") : button("appoint", true))}
+        {!dvga &&
+          !owner &&
           (declined ? (
             button("restore")
           ) : deputy ? (
@@ -340,7 +401,7 @@ export default function KvgaPanel({
                 руководителя.
               </Notice>
             )}
-            {needsExecutor && r.responded && (
+            {needsExecutor && (r.responded || r.responsePrepared) && (
               <Notice>
                 После смены ответственного заполненный ответ вернётся в
                 черновики для проверки. Вложения сохранятся.
@@ -406,7 +467,7 @@ export default function KvgaPanel({
                       .filter((u) => u.id !== actor)
                       .map((u) => (
                         <option key={u.id} value={u.id}>
-                          {u.name}
+                          {u.short}
                         </option>
                       ))}
                   </select>
@@ -431,7 +492,11 @@ export default function KvgaPanel({
                     .filter((d) => d !== actor)
                     .map((d) => (
                       <option value={d} key={d}>
-                        {person(d)} · {deputyNames[d]}
+                        {person(d)} ·{" "}
+                        {units
+                          .filter((u) => u.deputy === d)
+                          .map((u) => u.short)
+                          .join(", ")}
                       </option>
                     ))}
                 </select>

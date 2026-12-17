@@ -7,7 +7,17 @@ import type {
 import { addWorkdays } from "./deadlines";
 import { isRequestForAuthority } from "./statusPresentation";
 
+import {
+  deputies,
+  dvgaHead,
+  unitById,
+  staffOf,
+  staffLabel,
+  person,
+} from "./authorityDirectory";
+
 export type Distribution = {
+  directoryVersion?: number;
   direct?: string;
   sourceUnit?: string;
   deputies: string[];
@@ -22,6 +32,7 @@ export type Distribution = {
 };
 export type Command = {
   kind:
+    | "appoint"
     | "assign"
     | "reject"
     | "restore"
@@ -37,104 +48,32 @@ export type Command = {
   confirmed?: boolean;
 };
 
-// Учебный справочник. Связь с подразделением задаётся на исходном документе.
-export const deputies = ["d1", "d2", "d3", "d4", "d5"];
-export const units = [
-  {
-    id: "audit",
-    deputy: "d1",
-    name: "Аудит соответствия",
-    head: "Серикова А. К.",
-    staff: ["Жумаев М. Б.", "Омарова А. С."],
-  },
-  {
-    id: "finance",
-    deputy: "d1",
-    name: "Аудит финансовой отчётности",
-    head: "Ибраев С. Т.",
-    staff: ["Кабдолова К. А.", "Ким В. П."],
-  },
-  {
-    id: "desk",
-    deputy: "d2",
-    name: "Камеральный контроль",
-    head: "Садыков Н. Р.",
-    staff: ["Мусина Д. К.", "Жакупов Е. С."],
-  },
-  {
-    id: "procurement",
-    deputy: "d2",
-    name: "Государственные закупки",
-    head: "Иванова Л. В.",
-    staff: ["Кенесов Р. Б.", "Смагулова М. Н."],
-  },
-  {
-    id: "quality",
-    deputy: "d3",
-    name: "Контроль качества",
-    head: "Ахметова К. Е.",
-    staff: ["Есенов Н. А.", "Тулегенова Л. С."],
-  },
-  {
-    id: "risk",
-    deputy: "d4",
-    name: "Цифровизация и анализ рисков",
-    head: "Муратов Д. К.",
-    staff: ["Юсупов М. К.", "Исина Г. А."],
-  },
-  {
-    id: "legal",
-    deputy: "d5",
-    name: "Юридическое управление",
-    head: "Касымова А. Ж.",
-    staff: ["Абдрахманов Т. А.", "Каримова А. Н."],
-  },
-];
-export const unitById = (id?: string) => units.find((u) => u.id === id);
-export const staffOf = (id: string) =>
-  (unitById(id)?.staff || []).map((name, i) => ({ id: id + "-" + i, name }));
-export function person(id?: string) {
-  if (!id) return "Не назначен";
-  if (deputies.includes(id)) return "Зампред № " + id.slice(1);
-  return (
-    unitById(id)?.head ||
-    staffOf(id.split("-")[0]).find((s) => s.id === id)?.name ||
-    "—"
-  );
-}
-export function staffLabel(id: string) {
-  const unit = unitById(id.split("-")[0]);
-  return unit
-    ? (unit.id === id ? "Руководитель" : "Исполнитель") +
-        " · " +
-        person(id) +
-        " · " +
-        unit.name
-    : person(id);
-}
+export const distribution = (r: CaseRequest) => r.dvga || r.kvga;
 export function recipients(f: Distribution): string[] {
-  if (f.owner)
-    return [
-      ...new Set([
-        unitById(f.owner)!.deputy,
-        f.owner,
-        f.executor!,
-        ...(f.transfer ? [f.transfer.unit] : []),
-      ]),
+  if (f.owner) {
+    const actors = [
+      unitById(f.owner)?.deputy,
+      f.owner,
+      f.executor,
+      f.transfer?.unit,
     ];
+    return [...new Set(actors.filter((id): id is string => !!id))];
+  }
   return f.deputies.flatMap((d) =>
     f.declined[d] ? [] : [d, ...(f.assignments[d] || [])],
   );
 }
 export function maySee(r: CaseRequest, actor: string) {
-  const f = r.kvga;
+  const f = distribution(r);
+  if (!f && isRequestForAuthority(r, "dvga")) return actor === dvgaHead;
   return (
     !f || recipients(f).includes(actor) || (!f.owner && !!f.declined[actor])
   );
 }
-export function kvgaView(c: ObjectionCase, actor: string) {
+export function authorityView(c: ObjectionCase, actor: string) {
+  const role = actor.split("-")[0] === dvgaHead ? "dvga" : "kvga";
   const requests = c.requests.filter(
-    (r) => isRequestForAuthority(r, "kvga") && maySee(r, actor),
+    (r) => isRequestForAuthority(r, role) && maySee(r, actor),
   );
   return {
     ...c,
@@ -147,12 +86,12 @@ export function kvgaView(c: ObjectionCase, actor: string) {
 export function responseTask(
   r: CaseRequest,
 ): { action: Action; actor: string; label: string } | undefined {
-  const f = r.kvga;
+  const f = distribution(r);
   if (!f?.owner || !f.executor || r.cancelled || r.responseSigned) return;
   if (r.responseApproved)
     return {
       action: "sign-response",
-      actor: unitById(f.owner)!.deputy,
+      actor: r.dvga ? dvgaHead : unitById(f.owner)!.deputy,
       label: "Подписать ответ",
     };
   if (r.responded || r.responsePrepared)
@@ -171,11 +110,11 @@ export function responseTask(
 export function checkResponse(r: CaseRequest, actor: string, action: Action) {
   const task = responseTask(r);
   if (
-    r.kvga &&
+    distribution(r) &&
     (!task ||
       task.actor !== actor ||
       task.action !== action ||
-      (r.kvga.transfer && action === "sign-response"))
+      (r.kvga?.transfer && action === "sign-response"))
   )
     throw Error("Проверьте исполнителя и этап обработки запроса.");
 }
@@ -195,7 +134,7 @@ function inform(
     state.notifications.push({
       id,
       caseId: c.id,
-      recipientRole: "kvga",
+      recipientRole: r.dvga ? "dvga" : "kvga",
       kvgaActor: actor,
       recipient: staffLabel(actor),
       date: state.date,
@@ -204,41 +143,101 @@ function inform(
     });
   }
 }
-// Работает на копии состояния при загрузке старых дел, подписании и переводе демо-часов.
-export function syncKvga(state: DemoState) {
+// В старом макете АФО и аудит соответствия были у одного зампреда.
+// Задания без действующего управления возвращаются на распределение.
+function updateDirectory(state: DemoState, c: ObjectionCase, r: CaseRequest) {
+  const f = r.kvga!;
+  if (f.directoryVersion) return;
+  f.directoryVersion = 1;
+  if (f.transfer && !unitById(f.transfer.unit)) delete f.transfer;
+  if (f.owner && unitById(f.owner)) return;
+  if (f.owner) {
+    reopenAnswer(c, r, state.date);
+    delete r.responsePrepared;
+    delete r.responseApproved;
+    delete f.owner;
+    delete f.executor;
+    delete f.transfer;
+    f.events.push({
+      date: state.date,
+      time: "",
+      actor: "Система",
+      text: "После обновления структуры КВГА требуется повторное распределение.",
+    });
+  }
+  if (f.sourceUnit) f.direct = unitById(f.sourceUnit)?.deputy;
+  if (!f.direct || !deputies.includes(f.direct)) {
+    delete f.direct;
+    delete f.sourceUnit;
+  }
+  f.deputies = f.direct ? [f.direct] : [...deputies];
+  const previous = Object.values(f.assignments).flat();
+  f.assignments = {};
+  for (const id of previous) {
+    const d = unitById(id)?.deputy;
+    if (d && f.deputies.includes(d) && !f.declined[d])
+      (f.assignments[d] ||= []).push(id);
+  }
+  if (!f.deputies.some((d) => !f.declined[d])) f.declined = {};
+}
+
+export function syncAuthorityRequests(state: DemoState) {
   for (const c of state.cases)
     for (const r of c.requests) {
+      const dvga = isRequestForAuthority(r, "dvga");
       if (
-        !isRequestForAuthority(r, "kvga") ||
+        (!dvga && !isRequestForAuthority(r, "kvga")) ||
         r.responseSigned ||
         (r.template === "other" && r.responded)
       )
         continue;
-      if (!r.kvga) {
-        const sourceId =
-          c.document.sourceReportId || c.subjectAppeal?.draft.sourceCaseId;
-        const source = state.cases.find((item) => item.id === sourceId);
-        const unit = unitById(
-          c.document.kvgaUnitId || source?.document.kvgaUnitId,
-        );
-        r.kvga = {
-          ...(unit ? { direct: unit.deputy, sourceUnit: unit.id } : {}),
-          deputies: unit ? [unit.deputy] : [...deputies],
+      if (!distribution(r)) {
+        const flow: Distribution = {
+          directoryVersion: 1,
+          deputies: [],
           assignments: {},
           declined: {},
           returns: {},
           events: [],
         };
-        inform(
-          state,
-          c,
-          r,
-          r.kvga.deputies,
-          unit
-            ? "Поступил запрос по направлению «" + unit.name + "»."
-            : "Поступил запрос для распределения.",
-        );
-      }
+        if (dvga) {
+          r.dvga = flow;
+          flow.owner = dvgaHead;
+          // Ранее заполненные ответы остаются у руководителя на согласовании.
+          if (r.responded || r.responsePrepared) flow.executor = dvgaHead;
+          else
+            inform(
+              state,
+              c,
+              r,
+              [dvgaHead],
+              "Поступил запрос. Назначьте исполнителя.",
+            );
+        } else {
+          const sourceId =
+            c.document.sourceReportId || c.subjectAppeal?.draft.sourceCaseId;
+          const source = state.cases.find((item) => item.id === sourceId);
+          const unit = unitById(
+            c.document.kvgaUnitId || source?.document.kvgaUnitId,
+          );
+          r.kvga = flow;
+          if (unit) {
+            flow.direct = unit.deputy;
+            flow.sourceUnit = unit.id;
+          }
+          flow.deputies = unit ? [unit.deputy] : [...deputies];
+          inform(
+            state,
+            c,
+            r,
+            flow.deputies,
+            unit
+              ? "Поступил запрос по направлению «" + unit.short + "»."
+              : "Поступил запрос для распределения.",
+          );
+        }
+      } else if (r.kvga) updateDirectory(state, c, r);
+      const flow = distribution(r)!;
       const task = responseTask(r);
       if (task)
         inform(
@@ -247,10 +246,12 @@ export function syncKvga(state: DemoState) {
           r,
           [task.actor],
           task.label + ".",
-          task.action + "-" + (r.kvga.revision || 0),
+          task.action + "-" + (flow.revision || 0),
         );
       if (state.date > addWorkdays(r.sent!, 2)) {
-        const active = recipients(r.kvga).filter((id) => deputies.includes(id));
+        const active = dvga
+          ? [dvgaHead]
+          : recipients(flow).filter((id) => deputies.includes(id));
         inform(
           state,
           c,
@@ -295,12 +296,13 @@ export function distribute(
   const next = structuredClone(state);
   const c = next.cases.find((item) => item.id === caseId);
   const r = c?.requests.find((item) => item.id === requestId);
-  const f = r?.kvga;
+  const f = r && distribution(r);
   if (
     !c ||
     !r ||
     !f ||
-    !isRequestForAuthority(r, "kvga") ||
+    !isRequestForAuthority(r, r.dvga ? "dvga" : "kvga") ||
+    (r.dvga && cmd.kind !== "appoint" && cmd.kind !== "change") ||
     r.responseSigned ||
     !maySee(r, actor)
   )
@@ -325,6 +327,14 @@ export function distribute(
     cmd.to === actor || staffOf(actor).some((s) => s.id === cmd.to);
   let text: string;
   switch (cmd.kind) {
+    case "appoint":
+      ensure(
+        r.dvga && actor === dvgaHead && !f.executor && validExecutor && cmd.to,
+      );
+      f.executor = cmd.to;
+      f.revision = 1;
+      text = "Назначен исполнитель — " + person(cmd.to) + ".";
+      break;
     case "assign": {
       ensure(
         !current &&
@@ -360,7 +370,7 @@ export function distribute(
           (id) => id !== actor,
         );
         f.returns[actor] = requireReason();
-        text = "Возврат из управления «" + head.name + "». " + reason;
+        text = "Возврат из управления «" + head.short + "». " + reason;
         notify([head.deputy], text);
       }
       break;
@@ -392,7 +402,7 @@ export function distribute(
         notify(
           [current.id, current.deputy, head.deputy, f.executor!],
           "Передача подтверждена. Ответственное управление — " +
-            head.name +
+            head.short +
             ".",
         );
         delete f.transfer;
@@ -405,7 +415,7 @@ export function distribute(
       f.assignments = {};
       text =
         "Подтверждена компетенция управления «" +
-        head.name +
+        head.short +
         "». Исполнитель — " +
         person(cmd.to) +
         ".";
@@ -414,10 +424,10 @@ export function distribute(
     }
     case "change":
       ensure(
-        current &&
-          actor === current.id &&
+        (r.dvga ? actor === dvgaHead : current && actor === current.id) &&
           !f.transfer &&
-          !r.responsePrepared &&
+          (r.dvga || !r.responsePrepared) &&
+          f.executor &&
           validExecutor &&
           cmd.to &&
           cmd.to !== f.executor,
@@ -429,7 +439,11 @@ export function distribute(
         person(cmd.to) +
         ". " +
         requireReason();
-      notify([f.executor!, cmd.to], text);
+      notify([f.executor], text);
+      if (r.dvga && r.responsePrepared) {
+        delete r.responsePrepared;
+        delete r.responseApproved;
+      }
       reopenAnswer(c, r, next.date);
       f.revision = (f.revision || 0) + 1;
       f.executor = cmd.to;
@@ -443,10 +457,10 @@ export function distribute(
           dest.id !== actor,
       );
       f.transfer = { unit: dest.id, reason: requireReason() };
-      text = "Предложена передача в управление «" + dest.name + "». " + reason;
+      text = "Предложена передача в управление «" + dest.short + "». " + reason;
       notify(
         [dest.id],
-        "Запрос на передачу из управления «" + current.name + "». " + reason,
+        "Запрос на передачу из управления «" + current.short + "». " + reason,
       );
       break;
     case "declineTransfer":
@@ -473,7 +487,7 @@ export function distribute(
   c.history.push({
     date: next.date,
     actor: staffLabel(actor),
-    title: "Распределение запроса КВГА",
+    title: r.dvga ? "Распределение запроса ДВГА" : "Распределение запроса КВГА",
     text: time + " · " + (r.requestNumber || r.id) + " · " + text,
   });
   return next;

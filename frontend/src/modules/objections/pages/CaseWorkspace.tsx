@@ -938,12 +938,12 @@ export default function CaseWorkspace({
   const currentAuthorityRequest = isAuthorityRole(role)
     ? authorityStatusRequest(c, role)
     : undefined;
-  // Срок задания КВГА доступен его адресату независимо от органа аудита.
+  // Срок задания КВГА или ДВГА доступен его адресату независимо от органа аудита.
   // Доступ к самому обращению и сведениям о вручении проверяется отдельно.
   const auditAuthority = isAuditAuthorityForCase(c, role);
-  const showAuthorityDates = role === "kvga"
+  const showAuthorityDates = role === "kvga" || currentAuthorityRequest?.dvga
     ? Boolean(currentAuthorityRequest?.sent &&
-        (auditAuthority || currentAuthorityRequest.kvga || currentAuthorityRequest.template !== "other"))
+        (auditAuthority || currentAuthorityRequest.kvga || currentAuthorityRequest.dvga || currentAuthorityRequest.template !== "other"))
     : auditAuthority;
   const authorityHasPendingRequest = authorityRequests.some(
     (request) => !request.responseSigned,
@@ -1030,7 +1030,7 @@ export default function CaseWorkspace({
           </>
         }
       />
-      <div className={role === "kvga" ? "detail-layout detail-layout--kvga" : "detail-layout"}>
+      <div className={isAuthorityRole(role) ? "detail-layout detail-layout--kvga" : "detail-layout"}>
         <section className="card">
           <div className="tabs">
             {(
