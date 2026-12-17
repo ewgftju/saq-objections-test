@@ -16,6 +16,7 @@ import {
 import {
   distribution,
   isLastReviewer,
+  lastDeputyNotice,
   responseTask,
   type Command,
 } from "../services/kvga";
@@ -140,7 +141,7 @@ export default function AuthorityPanel({
   const declined = !!f.declined[actor];
   const last = isLastReviewer(f, actor);
   const rejectionNotice = deputy
-    ? "Остальные зампреды отклонили запрос. Вы не можете его отклонить."
+    ? lastDeputyNotice
     : "Запрос остался только у вашего управления. Отклонить его нельзя.";
   const mine = owner?.id === actor;
   const incoming = pending?.id === actor;
@@ -256,8 +257,8 @@ export default function AuthorityPanel({
           {rejectionNotice}{" "}
           {deputy
             ? selected.length
-              ? "Дождитесь решения управления или измените распределение."
-              : "Передайте запрос в управление."
+              ? "Запрос направлен в управление. При необходимости измените распределение."
+              : "Направьте запрос в профильное управление."
             : "Если вопрос вне вашей компетенции, попросите курирующего зампреда изменить распределение."}
         </Notice>
       )}

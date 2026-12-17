@@ -63,6 +63,9 @@ export function recipients(f: Distribution): string[] {
     f.declined[d] ? [] : [d, ...(f.assignments[d] || [])],
   );
 }
+export const lastDeputyNotice =
+  "Отклонение запроса недоступно, поскольку остальные заместители председателя КВГА отказались от его рассмотрения.";
+
 // Считаем зампредов и руководителей отдельно, по всем назначениям одного запроса.
 export function isLastReviewer(f: Distribution, actor: string) {
   if (f.owner) return false;
@@ -369,7 +372,7 @@ export function distribute(
       if (isLastReviewer(f, actor))
         throw Error(
           deputy
-            ? "Вы последний зампред по этому запросу. Отклонить его нельзя."
+            ? lastDeputyNotice
             : "Запрос остался только у вашего управления. Отклонить его нельзя.",
         );
       if (deputy) {

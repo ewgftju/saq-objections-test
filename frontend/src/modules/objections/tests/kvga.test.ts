@@ -118,7 +118,7 @@ test("Руководители разных зампредов учитываю�
   h.run("desk", reject);
   assert.ok(isLastReviewer(h.f, "coordination"));
   for (const deputy of ["d1", "d4", "d5"]) h.run(deputy, reject);
-  assert.throws(() => h.run("d2", reject), /последний зампред/);
+  assert.throws(() => h.run("d2", reject), /Отклонение запроса недоступно/);
   h.run("d1", { kind: "restore" });
   assert.throws(() => h.run("coordination", reject), /Отклонить его нельзя/);
   h.run("d1", { kind: "assign", targets: ["audit"] });
