@@ -1,3 +1,4 @@
+import { person } from "../services/kvga";
 import { useMemo, useState } from "react";
 import { Button, PageHeading } from "../../../components/ui";
 import { CLOSED, TYPES } from "../../../data/constants";
@@ -93,7 +94,7 @@ function isRequestForSubject(request: ObjectionCase["requests"][number]) {
   );
 }
 
-function hasFinalResponseForRecipient(c: ObjectionCase, role: Role) {
+export function hasFinalResponseForRecipient(c: ObjectionCase, role: Role) {
   return (
     Boolean(c.delivery?.recipientRoles?.includes(role)) &&
     c.documents.some((document) => document.kind === "final-response")
@@ -242,7 +243,7 @@ function InternalCasesList({
         ? c.status === "paused"
           ? null
           : reviewDeadline(c)
-        : authorityRole && !isAuditAuthorityForCase(c, role) ? null : executionDeadline(c, role);
+        : authorityRole && role !== "kvga" && !isAuditAuthorityForCase(c, role) ? null : executionDeadline(c, role);
     return [...filtered].sort((left, right) => {
       const leftDeadline = deadline(left);
       const rightDeadline = deadline(right);
@@ -536,6 +537,7 @@ function InternalCasesList({
                 const unread =
                   ((role === "demo-superuser" || role === "director") && c.unread) ||
                   ((role === "demo-superuser" || role === "work") && c.unreadForAssignee);
+                const flow = role === "kvga" ? authorityStatusRequest(c,role)?.kvga : undefined;
                 const visibleStatus = caseStatusLabelForRole(c, role);
                 const completedForRole = authorityRole
                   ? visibleStatus === "Ответ направлен"
@@ -574,10 +576,11 @@ function InternalCasesList({
                     ) : (
                       "—"
                     )}
+                    {flow && !flow.owner && <span className="subline">{flow.direct ? "Адресный запрос" : "Общий запрос"}</span>}
                   </td>
                   {!subjectRole && <td>
                     {(() => {
-                      const deadline = authorityRole && !isAuditAuthorityForCase(c, role) ? null : executionDeadline(c, role);
+                      const deadline = authorityRole && role !== "kvga" && !isAuditAuthorityForCase(c, role) ? null : executionDeadline(c, role);
                       return deadline ? (
                         <strong
                           className={
@@ -609,7 +612,7 @@ function InternalCasesList({
                     </td>
                   )}
                   <td>
-                    <strong>{c.assignee || "Не назначен"}</strong>
+                    <strong>{flow ? person(flow.executor) : c.assignee || "Не назначен"}</strong>
                   </td>
                   <td>
                     <Button onClick={() => onOpen(c)}>Открыть</Button>

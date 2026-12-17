@@ -1,0 +1,81 @@
+import {
+  sharedAuditObjection,
+  sharedStatementApplication,
+} from "../../../data/objections";
+import type { DemoState } from "../../../types";
+import { applyAction } from "./workflow";
+
+export function addKvgaExamples(state: DemoState) {
+  let next = structuredClone(state);
+  const year = next.date.slice(0, 4);
+  for (const linked of [false, true]) {
+    const c = linked ? sharedAuditObjection() : sharedStatementApplication();
+    const prefix = (linked ? "В" : "З") + "-" + year + "-";
+    let n =
+      1 +
+      Math.max(
+        0,
+        ...next.cases.map((item) => Number(item.id.split("-").at(-1)) || 0),
+      );
+    while (
+      next.cases.some((item) => item.id === prefix + String(n).padStart(3, "0"))
+    )
+      n++;
+    c.id = prefix + String(n).padStart(3, "0");
+    c.appealNumber = c.id;
+    c.registered =
+      c.appealDate =
+      c.filed =
+      c.document.date =
+      c.document.received =
+        next.date;
+    c.issuer = "КВГА";
+    c.status = "accepted";
+    c.assignee = "Исполнитель рабочего органа";
+    c.unread = false;
+    c.appealLanguage = "ru";
+    c.org = linked ? "ГУ «Учебный центр»" : "ТОО «Учебный проект»";
+    c.bin = linked ? "000000000019" : "000000000028";
+    if (c.agendaDetails) {
+      c.agendaDetails.auditObjectName = c.org;
+      c.agendaDetails.auditObjectBin = c.bin;
+    }
+    c.request = linked
+      ? "Пересмотреть выводы аудиторского отчёта по оспариваемым пунктам."
+      : "Проверить применение коэффициента при расчёте сметы.";
+    if (linked) {
+      c.document.number = "АО-" + c.id.split("-").at(-1);
+      c.document.kvgaUnitId = "audit";
+    }
+    c.history = [
+      {
+        date: next.date,
+        actor: "Рабочий орган",
+        title: "Зарегистрировано тестовое обращение",
+        text: c.request,
+      },
+    ];
+    c.documents = [];
+    next.cases.unshift(c);
+    const form = new FormData();
+    form.set("recipient", "КВГА");
+    form.set(
+      "applicantName_kk",
+      linked ? "«Оқу орталығы» ММ" : "«Оқу жобасы» ЖШС",
+    );
+    form.set(
+      "documentApplicantName_kk",
+      linked ? "«Оқу орталығы» ММ" : "«Оқу жобасы» ЖШС",
+    );
+    form.set(
+      "statementTranslation_kk",
+      "Сметаны есептеу кезінде коэффициенттің қолданылуын тексеруді сұраймыз.",
+    );
+    form.set("approved", "on");
+    next = applyAction(next, c.id, "request", "work", form);
+    next = applyAction(next, c.id, "send-request-approval", "work", form);
+    next = applyAction(next, c.id, "approve-request", "deputy", form);
+    next = applyAction(next, c.id, "sign-request", "director", form);
+  }
+  return next;
+}

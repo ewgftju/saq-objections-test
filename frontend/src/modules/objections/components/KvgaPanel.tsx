@@ -1,0 +1,507 @@
+import { useState } from "react";
+import type { Action, CaseRequest } from "../../../types";
+import { Button, Modal, Notice } from "../../../components/ui";
+import { formatDate } from "../../../utils/dateFormat";
+import { addWorkdays } from "../services/deadlines";
+import {
+  deputies,
+  person,
+  staffOf,
+  unitById,
+  units,
+  responseTask,
+  type Command,
+} from "../services/kvga";
+import "./KvgaPanel.css";
+
+const deputyNames: Record<string, string> = {
+  d1: "Аудит соответствия и АФО",
+  d2: "Камеральный контроль и госзакупки",
+  d3: "Контроль качества",
+  d4: "Цифровизация и анализ рисков",
+  d5: "Юридическое управление",
+};
+export function KvgaStaff({
+  actor,
+  onSelect,
+}: {
+  actor: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <label className="commission-member-control kv-person">
+      <span>Сотрудник КВГА</span>
+      <select value={actor} onChange={(e) => onSelect(e.target.value)}>
+        <optgroup label="Заместители председателя">
+          {deputies.map((d) => (
+            <option value={d} key={d}>
+              {person(d)} · {deputyNames[d]}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Руководители управлений">
+          {units.map((u) => (
+            <option key={u.id} value={u.id}>
+              Руководитель · {u.head} · {u.name}
+            </option>
+          ))}
+        </optgroup>
+        {units.map((u) => (
+          <optgroup key={u.id} label={u.name}>
+            {staffOf(u.id).map((s) => (
+              <option key={s.id} value={s.id}>
+                Исполнитель · {s.name} · {u.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+type Kind = Command["kind"];
+type Props = {
+  r: CaseRequest;
+  actor: string;
+  date: string;
+  onChange: (id: string, cmd: Command) => void;
+  onRespond: (action: Action) => void;
+};
+export default function KvgaPanel({
+  r,
+  actor,
+  date,
+  onChange,
+  onRespond,
+}: Props) {
+  const f = r.kvga!;
+  const [kind, setKind] = useState<Kind>();
+  const [error, setError] = useState("");
+  const [targets, setTargets] = useState<string[]>([]);
+  const [to, setTo] = useState("");
+  const [reason, setReason] = useState("");
+  const [self, setSelf] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const owner = unitById(f.owner);
+  const pending = unitById(f.transfer?.unit);
+  const deputy = deputies.includes(actor);
+  const selected = f.assignments[actor] || [];
+  const declined = !!f.declined[actor];
+  const last =
+    deputy &&
+    !f.direct &&
+    !f.deputies.some((d) => d !== actor && !f.declined[d]);
+  const mine = owner?.id === actor;
+  const incoming = pending?.id === actor;
+  const due = addWorkdays(r.sent!, 2);
+  const task = responseTask(r);
+  const labels: Record<Kind, string> = {
+    assign: selected.length ? "Изменить распределение" : "Отписать",
+    reject: "Отклонить",
+    restore: "Отозвать отклонение",
+    redirect: "Перенаправить зампреду",
+    accept: "Принять в работу",
+    change: "Изменить исполнителя",
+    transfer: "Перенаправить в другое управление",
+    declineTransfer: "Отклонить перенаправление",
+    cancel: "Отменить перенаправление",
+  };
+  const open = (next: Kind) => {
+    setError("");
+    setTargets(selected);
+    setReason("");
+    setConfirmed(false);
+    setSelf(next === "change" && f.executor === actor ? "other" : "");
+    setTo("");
+    setKind(next);
+  };
+  const button = (k: Kind, primary = false, disabled = false) => (
+    <Button primary={primary} disabled={disabled} onClick={() => open(k)}>
+      {labels[k]}
+    </Button>
+  );
+  const needsReason =
+    kind &&
+    ["reject", "redirect", "transfer", "change", "declineTransfer"].includes(
+      kind,
+    );
+  const needsExecutor = kind === "accept" || kind === "change";
+  const destination = self === "self" ? actor : to;
+  const disabled =
+    (needsReason && !reason.trim()) ||
+    (kind === "assign" &&
+      (!targets.length ||
+        (targets.length === selected.length &&
+          targets.every((id) => selected.includes(id))))) ||
+    (kind === "accept" && (!confirmed || !self)) ||
+    ((needsExecutor || kind === "transfer" || kind === "redirect") &&
+      !destination);
+  const title = incoming
+    ? "Вам предлагают принять запрос"
+    : pending
+      ? "Ожидается подтверждение передачи"
+      : owner
+        ? task?.actor === actor
+          ? task.label
+          : "Запрос в работе"
+        : declined
+          ? "Вы отклонили запрос"
+          : deputy
+            ? selected.length
+              ? "Ожидается решение управления"
+              : "Распределите запрос"
+            : "Определите компетенцию управления";
+  return (
+    <section className="kv-flow">
+      <div className="kv-head">
+        <div>
+          <div className="kv-kicker">Запрос № {r.requestNumber || r.id}</div>
+          <h3>{title}</h3>
+        </div>
+        <span className={date > due ? "kv-late" : ""}>
+          {date > due ? "Просрочено · " : "Исполнить до "}
+          {formatDate(due)}
+        </span>
+      </div>
+      {!owner && (
+        <p>
+          {f.direct
+            ? "Адресный запрос · " +
+              person(f.direct) +
+              (f.sourceUnit ? " · " + unitById(f.sourceUnit)?.name : "")
+            : "Общий запрос · Курирующий зампред не определён"}
+        </p>
+      )}
+      {!owner &&
+        deputy &&
+        selected.map((id) => (
+          <div className="kv-line" key={id}>
+            <strong>{unitById(id)?.name}</strong>
+            <span>{person(id)}</span>
+          </div>
+        ))}
+      {!owner &&
+        deputy &&
+        Object.entries(f.returns)
+          .filter(([id]) => unitById(id)?.deputy === actor)
+          .map(([id, msg]) => (
+            <p key={id}>
+              Возврат от {person(id)} — {msg}
+            </p>
+          ))}
+      {declined && <p>Причина отклонения — {f.declined[actor]}</p>}
+      {last && !owner && (
+        <Notice tone="amber">
+          Остальные зампреды отклонили запрос. Передайте его в управление.
+          Причины отклонения доступны в истории.
+        </Notice>
+      )}
+      {owner && (
+        <div className="kv-line">
+          <div>
+            <small>
+              {person(owner.deputy)} · {owner.head}
+            </small>
+            <strong>{owner.name}</strong>
+          </div>
+          <div>
+            <small>Исполнитель</small>
+            <strong>{person(f.executor)}</strong>
+          </div>
+        </div>
+      )}
+      {pending && (
+        <p>
+          Передача в управление «{pending.name}» · {pending.head}
+          <br />
+          Основание — {f.transfer?.reason}. До подтверждения запрос остаётся у
+          прежнего управления.
+        </p>
+      )}
+      {task && task.actor !== actor && !incoming && (
+        <p>
+          Следующее действие — {task.label.toLowerCase()} · {person(task.actor)}
+        </p>
+      )}
+      <div className="kv-actions">
+        {!owner &&
+          (declined ? (
+            button("restore")
+          ) : deputy ? (
+            <>
+              {button("assign", true)}
+              {f.direct ? button("redirect") : button("reject", false, last)}
+            </>
+          ) : (
+            <>
+              {button("accept", true)}
+              {button("reject")}
+            </>
+          ))}
+        {incoming && (
+          <>
+            {button("accept", true)}
+            {button("declineTransfer")}
+          </>
+        )}
+        {task?.actor === actor && (
+          <Button
+            primary
+            disabled={!!pending && task.action === "sign-response"}
+            onClick={() => onRespond(task.action)}
+          >
+            {task.label}
+          </Button>
+        )}
+        {mine &&
+          (pending ? (
+            button("cancel")
+          ) : (
+            <>
+              {!r.responsePrepared && button("change")}
+              {button("transfer")}
+            </>
+          ))}
+      </div>
+      {!!f.events.length && (
+        <details>
+          <summary>История распределения · {f.events.length}</summary>
+          {f.events
+            .slice()
+            .reverse()
+            .map((ev, i) => (
+              <div key={i}>
+                <small>
+                  {formatDate(ev.date)} · {ev.time} · {ev.actor}
+                </small>
+                {ev.text}
+              </div>
+            ))}
+        </details>
+      )}
+      {kind && (
+        <Modal title={labels[kind]} onClose={() => setKind(undefined)}>
+          <form
+            className="kv-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (disabled) return;
+              try {
+                onChange(r.id, {
+                  kind,
+                  targets,
+                  to: destination,
+                  confirmed,
+                  reason,
+                });
+                setKind(undefined);
+              } catch (e) {
+                setError(
+                  e instanceof Error
+                    ? e.message
+                    : "Не удалось сохранить действие",
+                );
+              }
+            }}
+          >
+            <div className="kv-kicker">
+              Запрос № {r.requestNumber || r.id} · до {formatDate(due)}
+            </div>
+            {kind === "assign" && (
+              <fieldset>
+                <legend>Выберите одно или несколько управлений</legend>
+                {units
+                  .filter((u) => u.deputy === actor)
+                  .map((u) => (
+                    <label key={u.id} className="kv-check">
+                      <input
+                        type="checkbox"
+                        checked={targets.includes(u.id)}
+                        onChange={(e) =>
+                          setTargets(
+                            e.target.checked
+                              ? [...targets, u.id]
+                              : targets.filter((id) => id !== u.id),
+                          )
+                        }
+                      />
+                      <span>
+                        <b>{u.name}</b>
+                        <small>{u.head}</small>
+                      </span>
+                    </label>
+                  ))}
+              </fieldset>
+            )}
+            {kind === "accept" && (
+              <Notice tone="amber">
+                {incoming
+                  ? "После подтверждения запрос перейдёт вашему управлению. Задания прежнего управления будут сняты."
+                  : "Принимая запрос, вы подтверждаете, что он относится к компетенции вашего управления. Задания остальных зампредов и руководителей будут сняты."}{" "}
+                Передать запрос в другое управление можно только с согласия его
+                руководителя.
+              </Notice>
+            )}
+            {needsExecutor && r.responded && (
+              <Notice>
+                После смены ответственного заполненный ответ вернётся в
+                черновики для проверки. Вложения сохранятся.
+              </Notice>
+            )}
+            {needsExecutor && (
+              <>
+                {kind === "change" && (
+                  <div>Текущий исполнитель — {person(f.executor)}</div>
+                )}
+                <fieldset>
+                  <legend>Способ исполнения</legend>
+                  {!(kind === "change" && f.executor === actor) && (
+                    <label className="kv-check">
+                      <input
+                        type="radio"
+                        name="mode"
+                        checked={self === "self"}
+                        onChange={() => {
+                          setSelf("self");
+                          setTo("");
+                        }}
+                      />
+                      Исполнить самостоятельно
+                    </label>
+                  )}
+                  <label className="kv-check">
+                    <input
+                      type="radio"
+                      name="mode"
+                      checked={self === "other"}
+                      onChange={() => setSelf("other")}
+                    />
+                    Назначить исполнителя
+                  </label>
+                </fieldset>
+                {self === "other" && (
+                  <label>
+                    Исполнитель
+                    <select
+                      required
+                      value={to}
+                      onChange={(e) => setTo(e.target.value)}
+                    >
+                      <option value="">Выберите сотрудника</option>
+                      {staffOf(actor)
+                        .filter((s) => s.id !== f.executor)
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            {kind === "accept" && (
+              <label className="kv-check kv-ack">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                Подтверждаю, что рассмотрение запроса относится к компетенции
+                моего управления.
+              </label>
+            )}
+            {kind === "transfer" && (
+              <>
+                <Notice>
+                  До подтверждения передачи запрос останется за вашим
+                  управлением. Срок ответа не изменится.
+                </Notice>
+                <label>
+                  Принимающее управление
+                  <select
+                    required
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                  >
+                    <option value="">Выберите управление</option>
+                    {units
+                      .filter((u) => u.id !== actor)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {to && (
+                  <div>
+                    Руководитель — {person(to)} · {person(unitById(to)?.deputy)}
+                  </div>
+                )}
+              </>
+            )}
+            {kind === "redirect" && (
+              <label>
+                Курирующий зампред
+                <select
+                  required
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                >
+                  <option value="">Выберите зампреда</option>
+                  {deputies
+                    .filter((d) => d !== actor)
+                    .map((d) => (
+                      <option value={d} key={d}>
+                        {person(d)} · {deputyNames[d]}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {kind === "restore" && (
+              <p>Запрос снова будет доступен вам для распределения.</p>
+            )}
+            {kind === "cancel" && (
+              <p>Отменить передачу в управление «{pending?.name}»?</p>
+            )}
+            {kind === "reject" && (
+              <p>
+                {deputy
+                  ? "Запрос останется у других зампредов. Ваши назначения будут сняты."
+                  : "Запрос вернётся курирующему зампреду для перераспределения."}
+              </p>
+            )}
+            {needsReason && (
+              <label>
+                Причина <span className="text-danger">*</span>
+                <textarea
+                  required
+                  value={reason}
+                  rows={3}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Укажите причину"
+                />
+              </label>
+            )}
+            {error && <Notice tone="red">{error}</Notice>}
+            <div className="kv-actions">
+              <Button onClick={() => setKind(undefined)}>Отмена</Button>
+              <Button type="submit" primary disabled={!!disabled}>
+                {kind === "accept"
+                  ? "Подтвердить и принять в работу"
+                  : kind === "assign" && selected.length
+                    ? "Сохранить изменения"
+                    : kind === "transfer"
+                      ? "Направить на подтверждение"
+                      : labels[kind]}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}

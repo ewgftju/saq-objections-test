@@ -416,6 +416,7 @@ export interface HearingSupplement {
 }
 
 export interface CaseRequest {
+  kvga?: import("./modules/objections/services/kvga").Distribution;
   responseDraft?: { values: Record<string, string>; savedAt: string };
   id: string;
   /** Системный номер запроса в рамках обращения. */
@@ -603,6 +604,7 @@ export interface AgendaDetails {
     | "inspection-act";
 }
 export interface CaseNotification {
+  kvgaActor?: string;
   id: string;
   caseId: string;
   recipient: string;
@@ -687,6 +689,7 @@ export interface ObjectionCase {
     received: string;
     /** Исходный отчёт ВГА, выбранный рабочим органом при ручной регистрации. */
     sourceReportId?: string;
+    kvgaUnitId?: string;
     /** Дата представления объекту подписанного аудиторского отчёта из ВГА. */
     signedReportPresentedAt?: string;
     name: string;

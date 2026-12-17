@@ -1,0 +1,172 @@
+.kv-flow {
+  background: #f5f9fc;
+  border: 1px solid #cedfea;
+  border-radius: 10px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  color: var(--blue-dark);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.kv-flow p,
+.kv-form p {
+  margin: 6px 0;
+  color: #485f72;
+}
+.kv-head,
+.kv-line,
+.kv-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.kv-head,
+.kv-line {
+  justify-content: space-between;
+}
+.kv-head h3 {
+  font-size: 19px;
+  line-height: 1.3;
+  margin: 4px 0 2px;
+  color: var(--blue-dark);
+}
+.kv-head > span {
+  color: #406075;
+  background: white;
+  border: 1px solid #dae4eb;
+  border-radius: 6px;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+.kv-head > span.kv-late {
+  color: #a83232;
+  border-color: #f2caca;
+}
+.kv-kicker {
+  font-weight: 500;
+  font-size: 13px;
+  color: #47697f;
+}
+.kv-line {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border: 1px solid #dce6ec;
+  border-radius: 6px;
+  background: white;
+}
+.kv-actions:not(:empty) {
+  margin-top: 14px;
+}
+.kv-flow details {
+  margin-top: 16px;
+  border-top: 1px solid #dce6ec;
+  padding-top: 10px;
+}
+.kv-flow summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 500;
+}
+.kv-flow details > div {
+  margin: 10px 0;
+}
+.kv-flow small,
+.kv-form small {
+  display: block;
+  font-size: 13px;
+  color: #536d80;
+}
+.kv-form {
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--text);
+  min-width: 0;
+}
+.kv-form fieldset {
+  display: grid;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.kv-form legend {
+  padding: 0 0 7px;
+  font-weight: 600;
+}
+.kv-form .kv-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 400;
+}
+.kv-form .kv-check:has(:checked) {
+  border-color: var(--blue);
+  background: #f0f8fe;
+}
+.kv-check input {
+  min-height: 17px;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: var(--blue);
+}
+.kv-form .kv-ack {
+  border: none;
+  padding-left: 0;
+}
+.kv-form select,
+.kv-form textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 9px;
+  font-size: 14px;
+}
+.kv-form .kv-actions {
+  margin-top: 0;
+  justify-content: flex-end;
+}
+.kv-form .notice,
+.kv-flow .notice {
+  margin: 0;
+  line-height: 1.5;
+}
+.kv-person select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.kv-demo {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: #496479;
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+@media (max-width: 700px) {
+  .kv-person {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .kv-person select {
+    width: 100%;
+  }
+  .kv-flow {
+    padding: 12px;
+  }
+  .kv-actions .button {
+    white-space: normal;
+  }
+}

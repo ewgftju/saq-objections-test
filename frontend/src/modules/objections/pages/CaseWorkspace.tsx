@@ -906,6 +906,7 @@ export default function CaseWorkspace({
   onUpload,
   selectedRequestId,
   onSaveIssueDescription,
+  kvgaTasks,
 }: {
   c: ObjectionCase;
   /** Текущая дата демонстрационного календаря SAQ. */
@@ -920,6 +921,7 @@ export default function CaseWorkspace({
   onDocument: (kind: string, document?: CaseDocument) => void;
   onUpload: () => void;
   selectedRequestId?: string;
+  kvgaTasks?: import("react").ReactNode;
   onSaveIssueDescription?: (pointId: string, description: string) => void;
 }) {
   const [protocolHistoryOpen, setProtocolHistoryOpen] = useState(false);
@@ -1106,7 +1108,7 @@ export default function CaseWorkspace({
             {activeTab === "review" &&
               (isAuthorityRole(role) ? (
                 <>
-                  {authorityHasPendingRequest && (
+                  {kvgaTasks ?? (authorityHasPendingRequest && (
                     <ConsiderationProcess
                       c={c}
                       date={date}
@@ -1116,7 +1118,7 @@ export default function CaseWorkspace({
                       onHistory={() => onTab("history")}
                       hideStages
                     />
-                  )}
+                  ))}
                   <AuthorityRequestMaterials
                     c={c}
                     role={role}

@@ -46,6 +46,10 @@ export function isAuditAuthorityForCase(c: ObjectionCase, role: Role) {
 }
 
 export function authorityRequestStatusLabel(request: CaseRequest) {
+  if (request.kvga && !request.responseSigned) {
+    if(request.kvga.transfer) return "На перенаправлении";
+    if(!request.kvga.owner) return Object.values(request.kvga.assignments).some(ids=>ids.length) ? "На рассмотрении управления" : "На распределении";
+  }
   if (request.template === "other") return request.responded ? "Ответ направлен" : request.responseApproved ? "Подписание ответа" : request.responsePrepared ? "Согласование ответа" : "Подготовка ответа на запрос";
   if (request.responseSigned) return "Ответ направлен";
   if (request.responseApproved) return "Подписание ответа";

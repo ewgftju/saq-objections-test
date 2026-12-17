@@ -50,7 +50,7 @@ export default function NotificationsPage({
       <PageHeading
         title="Уведомления"
         subtitle={
-          role === "commission"
+          role === "kvga" ? "Запросы, назначения и сроки исполнения в КВГА" : role === "commission"
             ? "Опросы о присутствии и доступ к материалам заседаний"
             : "Автоматические сообщения объектам аудита и заявителям"
         }

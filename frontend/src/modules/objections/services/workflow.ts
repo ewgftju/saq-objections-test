@@ -1,3 +1,4 @@
+import { checkResponse, staffLabel } from "./kvga";
 import { applicantNameFieldLabel, appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, protocolIssuesWithTitles, certificateStatementSource, protocolStatementTranslation, certificateApplicantArgumentTranslation, protocolApplicantArgumentTranslation, LANGUAGE_LABELS, localizedCase, kazakhApplicantName, isAuditReport } from "./documentLanguage";
 import { CLOSED, OUTCOMES, ROLES } from "../../../data/constants";
 import { DEMO_USER } from "../../../config";
@@ -950,8 +951,15 @@ export function applyAction(
   if (!c) throw new Error("Обращение не найдено");
   if ((["meeting", "decision_project"].includes(c.status) || isMotivatedResponseStage(c)) && c.certificateChangeRequests?.at(-1)?.status === "pending" && action !== "review-certificate-change" && action !== "vote" && action !== "create-decision-project" && action !== "deliver" && action !== "upload")
     throw new Error("Сначала директор должен рассмотреть предложенные изменения справки");
+  const kvgaActor=role==="kvga" ? String(form.get("kvgaActor") || ""):"";
+  const kvgaId=role==="kvga" && ["subject-response","fill-request-response","approve-response","sign-response"].includes(action) ? String(form.get("requestId")||""):"";
+  const forAction=kvgaId ? {...c,requests:c.requests.filter(item=>item.id===kvgaId)} : c;
+  if(role==="kvga" && ["subject-response","fill-request-response","approve-response","sign-response"].includes(action) && forAction.requests.some(r=>r.kvga)){
+    if(!kvgaId || !kvgaActor) throw Error("Выберите сотрудника и запрос КВГА.");
+    checkResponse(forAction.requests[0],kvgaActor,action);
+  }
   const selectedSubjectAction = isSubjectRole(role) && form.get("requestId") ? saqResponseAction(c, role, String(form.get("requestId"))) : null;
-  const available = [selectedSubjectAction, nextAction(c, role), ...additionalActions(c)].find(
+  const available = [selectedSubjectAction, nextAction(forAction, role), ...additionalActions(forAction)].find(
     (item) => item?.action === action && (role === "demo-superuser" || item.role === role || action === "upload"),
   );
   if (
@@ -1680,7 +1688,7 @@ export function applyAction(
       break;
     }
     case "fill-request-response": {
-      const request = pendingDvgaOrKvgaRequest(c, role);
+      const request = pendingDvgaOrKvgaRequest(forAction, role);
       if (!request)
         throw new Error("Это действие доступно только для запроса в ДВГА/КВГА");
       request.authorityResponses ||= {};
@@ -1717,7 +1725,7 @@ export function applyAction(
       break;
     }
     case "approve-response": {
-      const request = (role === "dvga" || role === "kvga" || role === "demo-superuser" ? authorityRequestsForRole(c, role) : []).find(
+      const request = (role === "dvga" || role === "kvga" || role === "demo-superuser" ? authorityRequestsForRole(forAction, role) : []).find(
         (item) => !!item.responded && !item.responseApproved,
       ) || saqResponseRequest(c, role, String(form.get("requestId") || ""));
       if (request?.template === "other" && (!request.responsePrepared || request.responseApproved)) throw new Error("Нет ответа, ожидающего согласования");
@@ -1729,7 +1737,7 @@ export function applyAction(
       break;
     }
     case "sign-response": {
-      const request = (role === "dvga" || role === "kvga" || role === "demo-superuser" ? authorityRequestsForRole(c, role) : []).find(
+      const request = (role === "dvga" || role === "kvga" || role === "demo-superuser" ? authorityRequestsForRole(forAction, role) : []).find(
         (item) => !!item.responseApproved && !item.responseSigned,
       ) || saqResponseRequest(c, role, String(form.get("requestId") || ""));
       if (request?.template === "other" && (!request.responsePrepared || !request.responseApproved)) throw new Error("Нет согласованного ответа для подписания");
@@ -3203,7 +3211,7 @@ export function applyAction(
 
   c.history.push({
     date,
-    actor: ROLES[role],
+    actor: kvgaActor ? staffLabel(kvgaActor) : ROLES[role],
     title,
     text: note || "Действие учтено в деле.",
   });

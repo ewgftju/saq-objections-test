@@ -1,6 +1,8 @@
+import { syncKvga } from "./services/kvga";
 import { useEffect, useState } from "react";
 import {
   createDemoRepository,
+  STORAGE_KEY,
   initialState,
 } from "../../api/objectionsRepository";
 import type {
@@ -199,7 +201,20 @@ export function useObjectionsModel() {
       };
     }
   });
-  const [state, setState] = useState(() => loaded.state);
+  const [state, setState] = useState(() => { const initial=structuredClone(loaded.state); syncKvga(initial); return initial; });
+  // Снимаем задания при изменении распределения в соседней вкладке этого же макета.
+  useEffect(()=>{
+    const update=(event:StorageEvent)=>{
+      if(event.key!==STORAGE_KEY || !event.newValue)return;
+      try{
+        const incoming=createDemoRepository(localStorage).load();
+        syncKvga(incoming);
+        setState(incoming);
+      }catch{setError("Не удалось обновить данные другой вкладки.");}
+    };
+    window.addEventListener("storage",update);
+    return ()=>window.removeEventListener("storage",update);
+  },[]);
   // Синхронизируем уже сохранённые обращения сразу после открытия страницы.
   // Это важно, если заседание было создано раньше, а справка подписана позже:
   // пользователю не требуется выполнять дополнительное действие вручную.
@@ -228,7 +243,8 @@ export function useObjectionsModel() {
     setRoute(next);
   }
   function commit(next: DemoState, message: string) {
-    const synchronized = synchronizeUpcomingMeetingCases(next);
+    const synchronized = synchronizeUpcomingMeetingCases(structuredClone(next));
+    syncKvga(synchronized);
     createDemoRepository(localStorage).save(synchronized);
     setState(synchronized);
     setError("");

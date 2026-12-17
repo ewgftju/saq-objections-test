@@ -42,8 +42,10 @@ export default function AppShell({
   activeCommissionMember,
   commissionMembers,
   onCommissionMemberChange,
+  staffControl,
 }: {
   children: ReactNode;
+  staffControl?: ReactNode;
   route: Route;
   date: string;
   role: Role;
@@ -170,6 +172,7 @@ export default function AppShell({
             >
               Дата учёта: {formatDate(date)}
             </button>
+            {staffControl}
             {role === "commission" &&
               activeCommissionMember &&
               commissionMembers &&
