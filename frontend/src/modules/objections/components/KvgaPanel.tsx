@@ -81,7 +81,6 @@ export default function KvgaPanel({
   const [targets, setTargets] = useState<string[]>([]);
   const [to, setTo] = useState("");
   const [reason, setReason] = useState("");
-  const [self, setSelf] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const owner = unitById(f.owner);
   const pending = unitById(f.transfer?.unit);
@@ -112,7 +111,6 @@ export default function KvgaPanel({
     setTargets(selected);
     setReason("");
     setConfirmed(false);
-    setSelf(next === "change" && f.executor === actor ? "other" : "");
     setTo("");
     setKind(next);
   };
@@ -127,16 +125,15 @@ export default function KvgaPanel({
       kind,
     );
   const needsExecutor = kind === "accept" || kind === "change";
-  const destination = self === "self" ? actor : to;
   const disabled =
     (needsReason && !reason.trim()) ||
     (kind === "assign" &&
       (!targets.length ||
         (targets.length === selected.length &&
           targets.every((id) => selected.includes(id))))) ||
-    (kind === "accept" && (!confirmed || !self)) ||
-    ((needsExecutor || kind === "transfer" || kind === "redirect") &&
-      !destination);
+    (kind === "accept" && !confirmed) ||
+    (kind === "change" && to === f.executor) ||
+    ((needsExecutor || kind === "transfer" || kind === "redirect") && !to);
   const title = incoming
     ? "Вам предлагают принять запрос"
     : pending
@@ -291,7 +288,7 @@ export default function KvgaPanel({
                 onChange(r.id, {
                   kind,
                   targets,
-                  to: destination,
+                  to,
                   confirmed,
                   reason,
                 });
@@ -354,51 +351,30 @@ export default function KvgaPanel({
                 {kind === "change" && (
                   <div>Текущий исполнитель — {person(f.executor)}</div>
                 )}
-                <fieldset>
-                  <legend>Способ исполнения</legend>
-                  {!(kind === "change" && f.executor === actor) && (
-                    <label className="kv-check">
-                      <input
-                        type="radio"
-                        name="mode"
-                        checked={self === "self"}
-                        onChange={() => {
-                          setSelf("self");
-                          setTo("");
-                        }}
-                      />
-                      Исполнить самостоятельно
-                    </label>
-                  )}
-                  <label className="kv-check">
-                    <input
-                      type="radio"
-                      name="mode"
-                      checked={self === "other"}
-                      onChange={() => setSelf("other")}
-                    />
-                    Назначить исполнителя
-                  </label>
-                </fieldset>
-                {self === "other" && (
-                  <label>
-                    Исполнитель
-                    <select
-                      required
-                      value={to}
-                      onChange={(e) => setTo(e.target.value)}
-                    >
-                      <option value="">Выберите сотрудника</option>
-                      {staffOf(actor)
-                        .filter((s) => s.id !== f.executor)
-                        .map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
+                <label>
+                  {kind === "change" ? "Новый исполнитель" : "Исполнитель"}
+                  <select
+                    required
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                  >
+                    <option value="">Выберите исполнителя</option>
+                    {[
+                      { id: actor, name: person(actor) + " — Я" },
+                      ...staffOf(actor),
+                    ].map((employee) => (
+                      <option
+                        key={employee.id}
+                        value={employee.id}
+                        disabled={
+                          kind === "change" && employee.id === f.executor
+                        }
+                      >
+                        {employee.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </>
             )}
             {kind === "accept" && (
