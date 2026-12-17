@@ -935,6 +935,16 @@ export default function CaseWorkspace({
   const authorityRequests = c.requests.filter((request) =>
     isRequestForAuthority(request, role),
   );
+  const currentAuthorityRequest = isAuthorityRole(role)
+    ? authorityStatusRequest(c, role)
+    : undefined;
+  // Срок задания КВГА доступен его адресату независимо от органа аудита.
+  // Доступ к самому обращению и сведениям о вручении проверяется отдельно.
+  const auditAuthority = isAuditAuthorityForCase(c, role);
+  const showAuthorityDates = role === "kvga"
+    ? Boolean(currentAuthorityRequest?.sent &&
+        (auditAuthority || currentAuthorityRequest.kvga || currentAuthorityRequest.template !== "other"))
+    : auditAuthority;
   const authorityHasPendingRequest = authorityRequests.some(
     (request) => !request.responseSigned,
   );
@@ -985,7 +995,7 @@ export default function CaseWorkspace({
           !/заключени[ея] по обращению/i.test(`${event.title} ${event.text}`),
       )
     : c.history;
-  const canViewOverview = !recipientLimited || isAuditAuthorityForCase(c, role) || isApplicantCase(c, role);
+  const canViewOverview = !recipientLimited || auditAuthority || isApplicantCase(c, role);
   const activeTab = (tab === "overview" && !canViewOverview) || (isSubjectRole(role) && !["overview", "review"].includes(tab)) ? "review" : tab;
   const commissionNextAction =
     role === "commission" ? nextAction(c, role) : null;
@@ -1020,7 +1030,7 @@ export default function CaseWorkspace({
           </>
         }
       />
-      <div className="detail-layout">
+      <div className={role === "kvga" ? "detail-layout detail-layout--kvga" : "detail-layout"}>
         <section className="card">
           <div className="tabs">
             {(
@@ -1868,7 +1878,7 @@ export default function CaseWorkspace({
             )}
           </div>
         </section>
-        {((!isSubjectRole(role) && (!isAuthorityRole(role) || isAuditAuthorityForCase(c, role)) && (!isCommission || currentExecutionDeadline)) ||
+        {((!isSubjectRole(role) && (!isAuthorityRole(role) || showAuthorityDates) && (!isCommission || currentExecutionDeadline)) ||
           (subjectProjectReceivedAt && subjectProjectCommentsDeadline)) && (
           <aside className="right-column">
             <section
@@ -1895,23 +1905,20 @@ export default function CaseWorkspace({
                     <strong>{formatDate(currentExecutionDeadline!)}</strong>
                   </div>
                 ) : isAuthorityRole(role) ? (
-                  (() => {
-                    const request = authorityStatusRequest(c, role);
-                    return request?.sent ? (
-                      <>
-                        <div className="support-row">
-                          <span>Поступило</span>
-                          <strong>{formatDate(request.sent)}</strong>
-                        </div>
-                        <div className="support-row">
-                          <span>Исполнить до</span>
-                          <strong>
-                            {formatDate(addWorkdays(request.sent, 2))}
-                          </strong>
-                        </div>
-                      </>
-                    ) : null;
-                  })()
+                  currentAuthorityRequest?.sent && (
+                    <>
+                      <div className="support-row">
+                        <span>Поступило</span>
+                        <strong>{formatDate(currentAuthorityRequest.sent)}</strong>
+                      </div>
+                      <div className="support-row">
+                        <span>Исполнить до</span>
+                        <strong>
+                          {formatDate(addWorkdays(currentAuthorityRequest.sent, 2))}
+                        </strong>
+                      </div>
+                    </>
+                  )
                 ) : (
                   <>
                     <div className="support-row">
@@ -1958,7 +1965,7 @@ export default function CaseWorkspace({
                       <strong>{c.pauseDays} раб. дн.</strong>
                     </div>
                   )}
-                {!isSubjectRole(role) && !isCommission && c.delivery?.received && (
+                {!isSubjectRole(role) && !isCommission && (!isAuthorityRole(role) || auditAuthority) && c.delivery?.received && (
                   <>
                     <div className="support-row">
                       <span>Вручение результата</span>

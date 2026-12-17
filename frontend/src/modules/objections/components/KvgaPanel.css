@@ -170,3 +170,16 @@
     white-space: normal;
   }
 }
+
+@media (max-width: 850px) {
+  .detail-layout--kvga {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-layout--kvga > .right-column {
+    grid-row: 1;
+    display: block;
+  }
+  .detail-layout--kvga .right-card {
+    margin-bottom: 0;
+  }
+}
