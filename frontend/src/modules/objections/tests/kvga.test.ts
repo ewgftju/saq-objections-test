@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { DocumentContent } from "../components/DocumentModal";
 import { historyRounds } from "../services/kvgaHistory";
 import { authorityRequestStatusLabel } from "../services/statusPresentation";
 import { deputies } from "../services/authorityDirectory";
@@ -452,4 +455,76 @@ test("История ранее сохранённых запросов отно
   );
   assert.equal(groups[1].items[0].rejectionReason, "Иной профиль.");
   assert.equal(groups[0].items.length, 3);
+});
+
+test("Печатная форма ответа КВГА содержит должности и ФИО исполнителя и фактического подписанта под таблицей", () => {
+  const h = assigned();
+  const render = (
+    language: "ru" | "kk",
+    kind = "authority-response-appendix",
+  ) =>
+    renderToStaticMarkup(
+      createElement(DocumentContent, {
+        c: h.c,
+        kind,
+        language,
+        languages: ["ru", "kk"],
+        document: h.c.documents.find(
+          (d) =>
+            d.kind === "authority-response-appendix" && d.requestId === h.r.id,
+        ),
+      }),
+    );
+  h.respond("audit-0", "fill-request-response", {
+    approvers: ["audit"],
+    signer: "d5",
+  });
+  assert.match(render("ru"), /Подписант/);
+  assert.doesNotMatch(render("ru"), /Подписал/);
+  h.respond("audit", "approve-response");
+  h.respond("d5", "sign-response");
+  const fullName = "Исаков Кулмуханбет Мирзахметович";
+  const executorName = "Жумаев Марат Болатович";
+  assert.equal(h.f.signedStaff?.signer?.fullName, fullName);
+  assert.equal(h.f.signedStaff?.executor?.fullName, executorName);
+  for (const language of ["ru", "kk"] as const) {
+    const html = render(language);
+    const footer = html.slice(html.lastIndexOf("</table>"));
+    assert.ok(footer.includes(fullName));
+    assert.ok(footer.includes(executorName));
+    assert.ok(
+      footer.includes(language === "ru" ? "Главный эксперт" : "Бас сарапшы"),
+    );
+    assert.ok(
+      footer.includes(
+        language === "ru"
+          ? "Заместитель председателя КВГА"
+          : "ІМАК төрағасының орынбасары",
+      ),
+    );
+    assert.ok(footer.includes(language === "ru" ? "Подписал" : "Қол қойған"));
+    assert.doesNotMatch(footer, /Ахметов Ренад|Ашанова Асель/);
+    assert.doesNotMatch(
+      render(language, "request-appendix"),
+      /kvga-response-staff/,
+    );
+  }
+  delete h.f.signedStaff;
+  assert.ok(render("ru").includes(fullName));
+});
+test("Руководитель управления как исполнитель указан в предпросмотре без преждевременной подписи", () => {
+  const h = assigned();
+  h.run("audit", { kind: "change", to: "audit", reason: "Исполню лично" });
+  const html = renderToStaticMarkup(
+    createElement(DocumentContent, {
+      c: h.c,
+      kind: "authority-response-appendix",
+      requestPreview: h.r,
+      language: "ru",
+      languages: ["ru", "kk"],
+    }),
+  );
+  assert.match(html, /Руководитель управления/);
+  assert.match(html, /Ашанова Асель Курмангалиевна/);
+  assert.doesNotMatch(html, /Жумаев|Подписал|Подписант/);
 });

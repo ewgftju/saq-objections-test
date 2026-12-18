@@ -1,5 +1,5 @@
 import { checkResponse, distribution, routeResponse, logKvga } from "./kvga";
-import { staffLabel } from "./authorityDirectory";
+import { kvgaPrintPerson, staffLabel } from "./authorityDirectory";
 import { applicantNameFieldLabel, appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, protocolIssuesWithTitles, certificateStatementSource, protocolStatementTranslation, certificateApplicantArgumentTranslation, protocolApplicantArgumentTranslation, LANGUAGE_LABELS, localizedCase, kazakhApplicantName, isAuditReport } from "./documentLanguage";
 import { CLOSED, OUTCOMES, ROLES } from "../../../data/constants";
 import { DEMO_USER } from "../../../config";
@@ -1759,6 +1759,12 @@ export function applyAction(
         if (!request.authorityResponses?.[point.id]?.finding || !request.authorityResponses?.[point.id]?.response || !request.authorityResponsesKk?.[point.id]?.finding || !request.authorityResponsesKk?.[point.id]?.response) throw new Error(`Заполните ответ по пункту № ${point.number} на русском и казахском языках`);
       }
       logKvga(request,authorityActor,date,"Ответ подписан и направлен в ДАВГА.");
+      if (request.kvga && request.template !== "other") {
+        request.kvga.signedStaff = structuredClone({
+          executor: kvgaPrintPerson(request.kvga.executor),
+          signer: kvgaPrintPerson(authorityActor || request.kvga.review?.signer),
+        });
+      }
       if(request.kvga) for(const point of disputed(c)) {
         const entry=request.authorityResponses?.[point.id];
         if(entry) {point.authorityFinding=entry.finding;point.position=entry.response;}

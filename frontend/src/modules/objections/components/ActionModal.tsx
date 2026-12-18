@@ -1159,7 +1159,8 @@ export default function ActionModal({
                 languages={documentLanguages}
                 language={activePreviewLanguage}
                 kind="authority-response-appendix"
-                appendixRecipient={authorityRequestForResponse?.recipient}
+                requestPreview={kvRequest}
+                appendixRecipient={kvRequest?.recipient || authorityRequestForResponse?.recipient}
                 appendixFindingPreview={Object.fromEntries(
                   disputed(c).map((point) => [
                     point.id,

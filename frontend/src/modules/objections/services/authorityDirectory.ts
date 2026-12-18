@@ -8,6 +8,11 @@ const deputyNames: Record<string, string> = {
   d4: "Нукаев Олжас Ергазинович",
 };
 export const deputies = Object.keys(deputyNames);
+// Полные данные тестовых сотрудников для печатной формы ответа КВГА.
+const demoStaff = (chief: string, expert: string) => [
+  { fullName: chief, position: { ru: "Главный эксперт", kk: "Бас сарапшы" } },
+  { fullName: expert, position: { ru: "Эксперт", kk: "Сарапшы" } },
+];
 export const units = [
   {
     id: "audit",
@@ -15,7 +20,7 @@ export const units = [
     short: "Аудит соответствия",
     name: "Управление аудита соответствия",
     head: "Ашанова Асель Курмангалиевна",
-    staff: ["Жумаев М. Б.", "Омарова А. С."],
+    staff: demoStaff("Жумаев Марат Болатович", "Омарова Алия Сериковна"),
   },
   {
     id: "desk",
@@ -23,7 +28,7 @@ export const units = [
     short: "Камеральный контроль",
     name: "Управление камерального контроля",
     head: "Нурмаханов Еркебулан Нурланович",
-    staff: ["Мусина Д. К.", "Жакупов Е. С."],
+    staff: demoStaff("Мусина Дана Кайратовна", "Жакупов Ерлан Серикович"),
   },
   {
     id: "coordination",
@@ -31,7 +36,7 @@ export const units = [
     short: "Координация бухучёта и аудита",
     name: "Управление координации в сфере бухгалтерского учета и финансовой отчетности, аудиторской и оценочной деятельности",
     head: "Түсіпберген Рүстем Асқарұлы",
-    staff: ["Кенесов Р. Б.", "Смагулова М. Н."],
+    staff: demoStaff("Кенесов Рустем Берикович", "Смагулова Мадина Нурлановна"),
   },
   {
     id: "interaction",
@@ -39,7 +44,7 @@ export const units = [
     short: "Взаимодействие с органами госаудита",
     name: "Управление по взаимодействию с органами государственного аудита",
     head: "Жаркеева Альмира Жорылкасыновна",
-    staff: ["Есенов Н. А.", "Тулегенова Л. С."],
+    staff: demoStaff("Есенов Нурлан Аскарович", "Тулегенова Лаура Сериковна"),
   },
   {
     id: "legal",
@@ -47,7 +52,7 @@ export const units = [
     short: "Юридическое управление",
     name: "Юридическое управление",
     head: "Омаров Асет Болатович",
-    staff: ["Абдрахманов Т. А.", "Каримова А. Н."],
+    staff: demoStaff("Абдрахманов Тимур Аманович", "Каримова Алия Нурлановна"),
   },
   {
     id: "finance",
@@ -55,7 +60,7 @@ export const units = [
     short: "Аудит финансовой отчётности",
     name: "Управление аудита финансовой отчетности",
     head: "Ахмедов Аскар Жакияевич",
-    staff: ["Кабдолова К. А.", "Ким В. П."],
+    staff: demoStaff("Кабдолова Карина Азаматовна", "Ким Виктор Павлович"),
   },
   {
     id: "risk",
@@ -63,7 +68,7 @@ export const units = [
     short: "Цифровизация и анализ рисков",
     name: "Управление цифровизации и анализа рисков",
     head: "Букаев Жалгас Багитжанович",
-    staff: ["Юсупов М. К.", "Исина Г. А."],
+    staff: demoStaff("Юсупов Мурат Канатович", "Исина Гульнар Аскаровна"),
   },
 ];
 export const unassignedUnits = [
@@ -84,11 +89,37 @@ export const unassignedUnits = [
 export const dvgaHead = "dvga";
 const dvgaStaff = ["Сейтов А. К.", "Иманова Д. С.", "Ким М. В."];
 export const unitById = (id?: string) => units.find((u) => u.id === id);
-export const staffOf = (id: string) =>
-  (id === dvgaHead ? dvgaStaff : unitById(id)?.staff || []).map((name, i) => ({
-    id: id + "-" + i,
-    name,
-  }));
+export const staffOf = (id: string) => {
+  const names =
+    id === dvgaHead
+      ? dvgaStaff
+      : (unitById(id)?.staff || []).map(({ fullName }) => {
+          const [surname, ...rest] = fullName.split(" ");
+          return [surname, ...rest.map((part) => part[0] + ".")].join(" ");
+        });
+  return names.map((name, i) => ({ id: id + "-" + i, name }));
+};
+
+export function kvgaPrintPerson(id?: string) {
+  if (!id) return;
+  if (deputies.includes(id))
+    return {
+      fullName: deputyNames[id],
+      position: {
+        ru: "Заместитель председателя КВГА",
+        kk: "ІМАК төрағасының орынбасары",
+      },
+    };
+  const head = unitById(id);
+  if (head)
+    return {
+      fullName: head.head,
+      position: { ru: "Руководитель управления", kk: "Басқарма басшысы" },
+    };
+  const [unit, index] = id.split("-");
+  return unitById(unit)?.staff[Number(index)];
+}
+export type KvgaPrintPerson = NonNullable<ReturnType<typeof kvgaPrintPerson>>;
 export function person(id?: string) {
   if (!id) return "Не назначен";
   if (id === dvgaHead) return "Руководитель ДВГА";

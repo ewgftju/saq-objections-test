@@ -10,6 +10,7 @@ import { isRequestForAuthority } from "./statusPresentation";
 
 import {
   deputies,
+  type KvgaPrintPerson,
   dvgaHead,
   unitById,
   staffOf,
@@ -41,6 +42,7 @@ export type Distribution = {
   revision?: number;
   review?: { approvers: string[]; approved: number; signer: string };
   revisionReason?: string;
+  signedStaff?: { executor?: KvgaPrintPerson; signer?: KvgaPrintPerson };
   events: DistributionEvent[];
 };
 export type Command = {
