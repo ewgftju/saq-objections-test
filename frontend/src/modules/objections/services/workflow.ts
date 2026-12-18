@@ -1,4 +1,4 @@
-import { checkResponse, distribution } from "./kvga";
+import { checkResponse, distribution, routeResponse, logKvga } from "./kvga";
 import { staffLabel } from "./authorityDirectory";
 import { applicantNameFieldLabel, appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, protocolIssuesWithTitles, certificateStatementSource, protocolStatementTranslation, certificateApplicantArgumentTranslation, protocolApplicantArgumentTranslation, LANGUAGE_LABELS, localizedCase, kazakhApplicantName, isAuditReport } from "./documentLanguage";
 import { CLOSED, OUTCOMES, ROLES } from "../../../data/constants";
@@ -1710,11 +1710,14 @@ export function applyAction(
           finding: text(`authorityFindingKk_${point.id}`, `Нарушение по пункту ${point.number} — Қазақша`),
           response: text(`authorityResponseKk_${point.id}`, `Мотивированный ответ по пункту ${point.number} — Қазақша`),
         };
-        point.authorityFinding = finding;
-        point.position = response;
+        if(!request.kvga) {
+          point.authorityFinding = finding;
+          point.position = response;
+        }
       }
       delete request.responseDraft;
       request.responded = date;
+      routeResponse(request,form,date);
       doc(
         `Заполненное приложение к запросу в ${request.recipient}`,
         "authority-response-appendix",
@@ -1733,6 +1736,13 @@ export function applyAction(
       ) || saqResponseRequest(c, role, String(form.get("requestId") || ""));
       if (request?.template === "other" && (!request.responsePrepared || request.responseApproved)) throw new Error("Нет ответа, ожидающего согласования");
       if (!request) throw new Error("Нет ответа, ожидающего согласования");
+      const review=request.kvga?.review;
+      logKvga(request,authorityActor,date,"Ответ согласован.");
+      if(review && ++review.approved < review.approvers.length) {
+        title="Ответ согласован";
+        note="Ответ направлен следующему согласующему.";
+        break;
+      }
       request.responseApproved = date;
       if (request.template !== "other") c.status = requestRoutingStatus(c) || authorityStatus(c) || "response_signed";
       title = "Ответ согласован";
@@ -1747,6 +1757,11 @@ export function applyAction(
       if (!request) throw new Error("Нет согласованного ответа для подписания");
       if (request.template !== "other" && c.appealLanguage) for (const point of disputed(c)) {
         if (!request.authorityResponses?.[point.id]?.finding || !request.authorityResponses?.[point.id]?.response || !request.authorityResponsesKk?.[point.id]?.finding || !request.authorityResponsesKk?.[point.id]?.response) throw new Error(`Заполните ответ по пункту № ${point.number} на русском и казахском языках`);
+      }
+      logKvga(request,authorityActor,date,"Ответ подписан и направлен в ДАВГА.");
+      if(request.kvga) for(const point of disputed(c)) {
+        const entry=request.authorityResponses?.[point.id];
+        if(entry) {point.authorityFinding=entry.finding;point.position=entry.response;}
       }
       request.responseSigned = date;
       if (request.template === "other") request.responded = date;
@@ -1859,6 +1874,7 @@ export function applyAction(
       request.requestNumber ||= requestNumber(c, request);
       if (request.responsePrepared) throw new Error("Ответ уже подготовлен и ожидает согласования");
       request.responsePrepared = date;
+      routeResponse(request,form,date);
       title = "Ответ подготовлен";
       note = "Ответ ожидает согласования и подписания в кабинете получателя.";
       break;

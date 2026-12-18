@@ -422,7 +422,8 @@ export function actionForm(
         const nameLabel = point.auditReportPoint ? "Наименование пункта аудиторского отчёта" : "Наименование вопроса программы аудита";
         const answerLabel = point.auditReportPoint ? "Содержание пункта аудиторского отчёта" : "Ответ на вопрос программы аудита";
         fields.push(
-          ...(!source ? [heading(point.id, `Пункт ${point.number}${point.title ? ` — ${point.title}` : ""}`)] : []),
+          ...(!source && role==="kvga" ? (["ru","kk"] as const).map(language=>({...heading("kv_"+language+point.id,`Пункт ${point.number}${point.title ? ` — ${point.title}` : ""}`),language})) :
+             !source ? [heading(point.id, `Пункт ${point.number}${point.title ? ` — ${point.title}` : ""}`)] : []),
           ...(source ? [
             { ...heading(`auditProgramViolation_${point.id}`, `${point.auditReportPoint ? "Пункт аудиторского отчёта" : "Нарушение по пункту"} № ${point.number}`), language: "ru" as const },
             { ...area(`auditProgramName_${point.id}`, `${nameLabel} № ${point.number} — Русский`, sourceName("ru")), language: "ru" as const, readOnly: true, required: false },

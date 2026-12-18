@@ -468,12 +468,14 @@ function PointCard({
   point,
   documents,
   review = false,
+  positionSource = "ДВГА",
   onSaveDescription,
   language = "ru",
 }: {
   point: ViolationPoint;
   documents: CaseDocument[];
   review?: boolean;
+  positionSource?: string;
   onSaveDescription?: (pointId: string, description: string) => void;
   language?: DocumentLanguage;
 }) {
@@ -551,7 +553,7 @@ function PointCard({
           <>
             {point.position && (
               <p>
-                <b>Позиция ДВГА:</b> {point.position}
+                <b>Позиция {positionSource}:</b> {point.position}
               </p>
             )}
             {point.analysis && (
@@ -986,6 +988,7 @@ export default function CaseWorkspace({
   const authorityAnswerSent =
     isAuthorityRole(role) && visibleStatus === "Ответ направлен";
   const visibleDocuments = c.documents.filter((document) => {
+    if (role!=="kvga" && document.kind.startsWith("authority-response") && c.requests.some(r=>r.id===document.requestId && r.kvga && !r.responseSigned)) return false;
     if (document.kind === "subject-response-attachment" && c.requests.some(request => request.id === document.requestId && request.responsePrepared && !request.responded)) return false;
     return !isCommission || (document.kind !== "conclusion" && commissionCanViewCertificate(document));
   });
@@ -996,7 +999,7 @@ export default function CaseWorkspace({
       )
     : c.history;
   const canViewOverview = !recipientLimited || auditAuthority || isApplicantCase(c, role);
-  const activeTab = (tab === "overview" && !canViewOverview) || (isSubjectRole(role) && !["overview", "review"].includes(tab)) ? "review" : tab;
+  const activeTab = (role==="kvga" && (tab==="documents" || tab==="history")) || (tab === "overview" && !canViewOverview) || (isSubjectRole(role) && !["overview", "review"].includes(tab)) ? "review" : tab;
   const commissionNextAction =
     role === "commission" ? nextAction(c, role) : null;
   const commissionCurrentTaskHidden =
@@ -1570,7 +1573,7 @@ export default function CaseWorkspace({
                           if (!group.requests.length) return null;
                           const responseMaterials = group.requests.flatMap(
                             (request) => {
-                              if (!request.responded) return [];
+                              if (!request.responded || (request.kvga && !request.responseSigned)) return [];
                               const isAuthorityRequest =
                                 request.template !== "other";
                               const hasResponseAppendix = c.documents.some(
@@ -1604,7 +1607,7 @@ export default function CaseWorkspace({
                             },
                           );
                           const awaitingResponse = group.requests.some(
-                            (request) => !request.responded,
+                            (request) => !request.responded || !!(request.kvga && !request.responseSigned),
                           );
                           return (
                             <section
@@ -1760,6 +1763,7 @@ export default function CaseWorkspace({
                             point={point}
                             documents={c.documents}
                             review
+                            positionSource={c.requests.some(r=>r.kvga && r.responseSigned && r.authorityResponses?.[point.id]?.response===point.position) ? "КВГА" : "ДВГА"}
                             onSaveDescription={role === "work" ? onSaveIssueDescription : undefined}
                             language={c.appealLanguage || "ru"}
                           />

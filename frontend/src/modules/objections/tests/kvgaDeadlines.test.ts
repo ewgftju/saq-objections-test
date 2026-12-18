@@ -62,6 +62,9 @@ for (const direct of [false, true]) {
     state = distribute(state, c.id, r.id, "audit", {
       kind: "accept",
       confirmed: true,
+    });
+    state = distribute(state, c.id, r.id, "audit", {
+      kind: "appoint",
       to: "audit-0",
     });
     check("audit-0");
@@ -82,6 +85,9 @@ for (const direct of [false, true]) {
     state = distribute(state, c.id, r.id, "desk", {
       kind: "accept",
       confirmed: true,
+    });
+    state = distribute(state, c.id, r.id, "desk", {
+      kind: "appoint",
       to: "desk",
     });
     check("d2");

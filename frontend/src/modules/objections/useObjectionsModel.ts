@@ -177,6 +177,7 @@ export function useObjectionsModel() {
   const [toast, setToast] = useState("");
   const [role, setRole] = useState<Role>(() => {
     const url = new URL(window.location.href);
+    if (url.pathname==="/cases" && url.searchParams.get("cabinet")==="kvga") return "kvga";
     if (url.searchParams.get("demoUser") === "saq-demo-superuser") {
       url.searchParams.delete("demoUser");
       window.history.replaceState(window.history.state, "", url);
@@ -250,6 +251,22 @@ export function useObjectionsModel() {
     setError("");
     setToast(message);
   }
+  // Сериализуем действия кабинетов в соседних вкладках этого макета.
+  async function commitAuthority(next: DemoState, message: string) {
+    const save=()=>{
+      const repo=createDemoRepository(localStorage);
+      const current=repo.load();
+      if((current.authorityRevision||0)!==(next.authorityRevision||0)){
+        syncAuthorityRequests(current);
+        setState(current);
+        throw Error("Статус запроса изменён. Проверьте текущее назначение.");
+      }
+      next.authorityRevision=(next.authorityRevision||0)+1;
+      commit(next,message);
+    };
+    if(navigator.locks) await navigator.locks.request(STORAGE_KEY+"-authority", save);
+    else save();
+  }
   function perform(caseId: string, action: Action, form: FormData) {
     commit(
       applyAction(state, caseId, action, role, form),
@@ -264,6 +281,7 @@ export function useObjectionsModel() {
     navigate,
     perform,
     commit,
+    commitAuthority,
     error: error || loaded.error,
     setError,
     toast,

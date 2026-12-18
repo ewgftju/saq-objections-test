@@ -1,3 +1,4 @@
+import { authorityRequestStatusLabel } from "../services/statusPresentation";
 import { useState } from "react";
 import type { Action, CaseRequest } from "../../../types";
 import { Button, Modal, Notice } from "../../../components/ui";
@@ -116,7 +117,7 @@ type Props = {
   r: CaseRequest;
   actor: string;
   date: string;
-  onChange: (id: string, cmd: Command) => void;
+  onChange: (id: string, cmd: Command) => void | Promise<void>;
   onRespond: (action: Action) => void;
 };
 export default function AuthorityPanel({
@@ -128,6 +129,7 @@ export default function AuthorityPanel({
 }: Props) {
   const f = distribution(r)!;
   const dvga = !!r.dvga;
+  const [signing, setSigning] = useState(false);
   const [kind, setKind] = useState<Kind>();
   const [error, setError] = useState("");
   const [targets, setTargets] = useState<string[]>([]);
@@ -138,11 +140,11 @@ export default function AuthorityPanel({
   const pending = unitById(f.transfer?.unit);
   const deputy = deputies.includes(actor);
   const selected = f.assignments[actor] || [];
-  const declined = !!f.declined[actor];
+  const declined = !owner && !!(f.declined[actor] || f.returns[actor]);
   const last = isLastReviewer(f, actor);
   const rejectionNotice = deputy
     ? lastDeputyNotice
-    : "Запрос остался только у вашего управления. Отклонить его нельзя.";
+    : "Отклонение недоступно. Ваше управление — единственный получатель запроса. Примите запрос в работу. При необходимости вы сможете передать его другому управлению.";
   const mine = owner?.id === actor;
   const incoming = pending?.id === actor;
   const due = addWorkdays(r.sent!, 2);
@@ -158,8 +160,11 @@ export default function AuthorityPanel({
     transfer: "Перенаправить в другое управление",
     declineTransfer: "Отклонить перенаправление",
     cancel: "Отменить перенаправление",
+    return: "Вернуть на доработку",
+    recall: "Отозвать ответ",
   };
   const open = (next: Kind) => {
+    setVersion(f.revision || 0);
     setError("");
     setTargets(selected);
     setReason("");
@@ -174,11 +179,16 @@ export default function AuthorityPanel({
   );
   const needsReason =
     kind &&
-    ["reject", "redirect", "transfer", "change", "declineTransfer"].includes(
-      kind,
-    );
-  const needsExecutor =
-    kind === "appoint" || kind === "accept" || kind === "change";
+    [
+      "reject",
+      "redirect",
+      "transfer",
+      "change",
+      "declineTransfer",
+      "return",
+      "recall",
+    ].includes(kind);
+  const needsExecutor = kind === "appoint" || kind === "change";
   const disabled =
     (kind === "reject" && last) ||
     (needsReason && !reason.trim()) ||
@@ -189,175 +199,368 @@ export default function AuthorityPanel({
     (kind === "accept" && !confirmed) ||
     (kind === "change" && to === f.executor) ||
     ((needsExecutor || kind === "transfer" || kind === "redirect") && !to);
-  const title =
-    dvga && !f.executor
-      ? "Назначьте исполнителя"
-      : incoming
-        ? "Вам предлагают принять запрос"
-        : pending
-          ? "Ожидается подтверждение передачи"
-          : owner || dvga
-            ? task?.actor === actor
-              ? task.label
-              : "Запрос в работе"
-            : declined
-              ? "Вы отклонили запрос"
-              : deputy
-                ? selected.length
-                  ? "Ожидается решение управления"
-                  : "Распределите запрос"
-                : "Определите компетенцию управления";
-  return (
-    <section className="kv-flow">
-      <div className="kv-head">
-        <div>
-          <div className="kv-kicker">Запрос № {r.requestNumber || r.id}</div>
-          <h3>{title}</h3>
-        </div>
-        <span className={date > due ? "kv-late" : ""}>
-          {date > due ? "Просрочено · " : "Исполнить до "}
-          {formatDate(due)}
-        </span>
-      </div>
-      {dvga && f.executor && (
-        <div className="kv-line">
-          <span>Исполнитель</span>
-          <strong>{person(f.executor)}</strong>
-        </div>
+  const signed = !!r.responseSigned;
+  const reviewing = !!(r.responded || r.responsePrepared) && !signed;
+  const taskMine = task?.actor === actor;
+  const stage = signed
+    ? 5
+    : r.responseApproved
+      ? 4
+      : reviewing
+        ? 3
+        : owner
+          ? 2
+          : Object.values(f.assignments).some((a) => a.length)
+            ? 1
+            : 0;
+  const stages = [
+    "Распределение",
+    "Принятие",
+    "Подготовка",
+    "Согласование",
+    "Подписание",
+    "Ответ направлен",
+  ];
+  const title = signed
+    ? "Ответ направлен в ДАВГА"
+    : incoming
+      ? "Рассмотрите перенаправление"
+      : pending
+        ? "Ожидается подтверждение передачи"
+        : declined
+          ? "Вы отклонили запрос"
+          : !f.owner
+            ? deputy
+              ? selected.length
+                ? "Ожидается решение управления"
+                : "Распределите запрос"
+              : "Рассмотрите запрос"
+            : !f.executor
+              ? mine
+                ? "Назначьте исполнителя"
+                : "Ожидается назначение исполнителя"
+              : reviewing
+                ? r.responseApproved
+                  ? "Подписание ответа"
+                  : "Согласование ответа"
+                : f.revisionReason
+                  ? "Доработка ответа"
+                  : "Подготовка ответа на запрос";
+  const actions = signed ? null : dvga ? (
+    <>
+      {actor === dvgaHead &&
+        (f.executor ? button("change") : button("appoint", true))}
+      {task && taskMine && (
+        <Button primary onClick={() => onRespond(task.action)}>
+          {task.label}
+        </Button>
       )}
-      {!dvga && !owner && (
-        <p>
-          {f.direct
-            ? "Адресный запрос · " +
-              person(f.direct) +
-              (f.sourceUnit ? " · " + unitById(f.sourceUnit)?.name : "")
-            : "Общий запрос · Курирующий зампред не определён"}
-        </p>
+    </>
+  ) : !owner ? (
+    declined ? (
+      button("restore", true)
+    ) : deputy ? (
+      <>
+        {button("assign", true)}
+        {f.direct ? button("redirect") : button("reject", false, last)}
+      </>
+    ) : (
+      <>
+        {button("accept", true)}
+        {button("reject", false, last)}
+      </>
+    )
+  ) : incoming ? (
+    <>
+      {button("accept", true)}
+      {button("declineTransfer")}
+    </>
+  ) : (
+    <>
+      {task && taskMine && (
+        <Button
+          primary
+          onClick={() =>
+            task.action === "sign-response"
+              ? setSigning(true)
+              : onRespond(task.action)
+          }
+        >
+          {task.label}
+        </Button>
       )}
-      {!owner &&
-        deputy &&
-        selected.map((id) => (
-          <div className="kv-line" key={id}>
-            <strong>{unitById(id)?.name}</strong>
-            <span>{person(id)}</span>
-          </div>
-        ))}
-      {!owner &&
-        deputy &&
-        Object.entries(f.returns)
-          .filter(([id]) => unitById(id)?.deputy === actor)
-          .map(([id, msg]) => (
-            <p key={id}>
-              Возврат от {person(id)} — {msg}
-            </p>
-          ))}
-      {declined && <p>Причина отклонения — {f.declined[actor]}</p>}
-      {last && !(deputy && f.direct) && (
-        <Notice tone="amber">
-          {rejectionNotice}{" "}
-          {deputy
-            ? selected.length
-              ? "Запрос направлен в управление. При необходимости измените распределение."
-              : "Направьте запрос в профильное управление."
-            : "Если вопрос вне вашей компетенции, попросите курирующего зампреда изменить распределение."}
-        </Notice>
-      )}
-      {owner && (
-        <div className="kv-line">
-          <div>
-            <small>
-              {person(owner.deputy)} · {owner.head}
-            </small>
-            <strong>{owner.name}</strong>
-          </div>
-          <div>
-            <small>Исполнитель</small>
-            <strong>{person(f.executor)}</strong>
-          </div>
-        </div>
-      )}
-      {pending && (
-        <p>
-          Передача в управление «{pending.name}» · {pending.head}
-          <br />
-          Основание — {f.transfer?.reason}. До подтверждения запрос остаётся у
-          прежнего управления.
-        </p>
-      )}
-      {task && task.actor !== actor && !incoming && (
-        <p>
-          Следующее действие — {task.label.toLowerCase()} · {person(task.actor)}
-        </p>
-      )}
-      <div className="kv-actions">
-        {dvga &&
-          actor === dvgaHead &&
-          (f.executor ? button("change") : button("appoint", true))}
-        {!dvga &&
-          !owner &&
-          (declined ? (
-            button("restore")
-          ) : deputy ? (
-            <>
-              {button("assign", true)}
-              {f.direct ? button("redirect") : button("reject", false, last)}
-            </>
-          ) : (
-            <>
-              {button("accept", true)}
-              {button("reject", false, last)}
-            </>
-          ))}
-        {incoming && (
+      {reviewing && taskMine && button("return")}
+      {reviewing && f.executor === actor && button("recall")}
+      {mine &&
+        !reviewing &&
+        (pending ? (
+          button("cancel")
+        ) : (
           <>
-            {button("accept", true)}
-            {button("declineTransfer")}
+            {f.executor ? button("change") : button("appoint", true)}
+            {button("transfer")}
           </>
-        )}
-        {task?.actor === actor && (
-          <Button
-            primary
-            disabled={!!pending && task.action === "sign-response"}
-            onClick={() => onRespond(task.action)}
-          >
-            {task.label}
-          </Button>
-        )}
-        {mine &&
-          (pending ? (
-            button("cancel")
-          ) : (
-            <>
-              {!r.responsePrepared && button("change")}
-              {button("transfer")}
-            </>
-          ))}
+        ))}
+    </>
+  );
+  const review = f.review;
+  const latest = f.events.at(-1);
+  const [history, setHistory] = useState(false);
+  const [version, setVersion] = useState(0);
+  const showRoles = !!owner && !incoming;
+  const status = declined ? "Отклонено вами" : authorityRequestStatusLabel(r);
+  const skipped = review && review.approvers.length === 0;
+  return (
+    <section className="consideration-process kv-process">
+      <div className="section-heading">
+        <h3>Запрос № {r.requestNumber || r.id}</h3>
+        <span className={signed ? "badge green" : "badge blue"}>{status}</span>
       </div>
-      {!!f.events.length && (
-        <details>
-          <summary>История распределения · {f.events.length}</summary>
-          {f.events
-            .slice()
-            .reverse()
-            .map((ev, i) => (
-              <div key={i}>
-                <small>
-                  {formatDate(ev.date)} · {ev.time} · {ev.actor}
-                </small>
-                {ev.text}
-              </div>
+      {!dvga && (
+        <ol
+          className="consideration-stages kv-stages"
+          aria-label="Этапы обработки запроса"
+        >
+          {stages.map((name, i) => (
+            <li
+              key={name}
+              aria-current={stage === i ? "step" : undefined}
+              className={
+                i < stage && !(skipped && i === 3) ? "kv-complete" : ""
+              }
+            >
+              <span className="consideration-stage-number">
+                {skipped && i === 3 ? "–" : i < stage ? "✓" : i + 1}
+              </span>
+              <strong>{name}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="consideration-task">
+        <div>
+          <span className="consideration-eyebrow">
+            {signed ? "Результат" : declined ? "Решение" : "Текущая задача"}
+          </span>
+          <h4>{title}</h4>
+          {!f.owner &&
+            !declined &&
+            (deputy ? (
+              <p>
+                {f.direct
+                  ? "Адресный запрос" +
+                    (f.sourceUnit ? " · " + unitById(f.sourceUnit)?.name : "")
+                  : "Общий запрос · Курирующий заместитель председателя не определён"}
+              </p>
+            ) : (
+              <p>
+                Определите, относится ли вопрос к компетенции вашего управления.
+              </p>
             ))}
-        </details>
+          {declined && <p>Причина — {f.declined[actor] || f.returns[actor]}</p>}
+          {!f.owner &&
+            deputy &&
+            selected.map((id) => (
+              <p key={id}>
+                {unitById(id)?.name} · {person(id)}
+              </p>
+            ))}
+          {!f.owner &&
+            deputy &&
+            Object.entries(f.returns)
+              .filter(([id]) => unitById(id)?.deputy === actor)
+              .map(([id, msg]) => (
+                <p key={id}>
+                  Отклонено · {person(id)} — {msg}
+                </p>
+              ))}
+          {pending && (
+            <>
+              <p>
+                {incoming
+                  ? "Отправитель — " + owner?.name
+                  : "Получатель — " + pending.name}
+              </p>
+              <p>Основание — {f.transfer?.reason}</p>
+            </>
+          )}
+          {pending && actor === f.executor && (
+            <p>
+              До решения принимающей стороны можно сохранить черновик.
+              Направление ответа временно недоступно.
+            </p>
+          )}
+          {!pending && !signed && !f.executor && owner && (
+            <p>
+              {mine
+                ? "Выберите сотрудника, назначьте себя или передайте запрос в другое управление."
+                : "Ответственный — " + owner.head}
+            </p>
+          )}
+          {!pending && task && (
+            <p>
+              {taskMine
+                ? reviewing
+                  ? "Проверьте ответ и приложения в материалах запроса."
+                  : dvga
+                    ? "Подготовьте ответ для руководителя ДВГА."
+                    : r.template === "other"
+                      ? "Приложите файл ответа, выберите согласующих и подписанта."
+                      : "Заполните ответ на двух языках и выберите подписанта."
+                : task.label + " — " + person(task.actor)}
+            </p>
+          )}
+          {signed && (
+            <p>
+              Ответ № {r.responseNumber || r.id} от{" "}
+              {formatDate(r.responseSigned!)}
+            </p>
+          )}
+          {!pending && f.revisionReason && (
+            <p className="kv-reason">{f.revisionReason}</p>
+          )}
+          {!signed && date > due && (
+            <p className="text-danger">Срок исполнения истёк</p>
+          )}
+          {last && !(deputy && f.direct) && (
+            <p className="kv-reason">
+              {rejectionNotice}{" "}
+              {deputy &&
+                (selected.length
+                  ? "При необходимости измените распределение."
+                  : "Направьте запрос в профильное управление.")}
+            </p>
+          )}
+        </div>
+        <div className="consideration-task-action kv-task-actions">
+          {actions}
+        </div>
+      </div>
+      {showRoles && (
+        <dl className="kv-responsible">
+          <div>
+            <dt>Управление</dt>
+            <dd>{owner.name}</dd>
+          </div>
+          <div>
+            <dt>Курирующий заместитель председателя</dt>
+            <dd>{person(owner.deputy)}</dd>
+          </div>
+          <div>
+            <dt>Руководитель управления</dt>
+            <dd>{owner.head}</dd>
+          </div>
+          <div>
+            <dt>Исполнитель</dt>
+            <dd>{person(f.executor)}</dd>
+          </div>
+          {review && (
+            <>
+              <div>
+                <dt>Согласование</dt>
+                <dd>
+                  {review.approvers.length
+                    ? review.approvers.map((id, i) => (
+                        <div key={id}>
+                          {person(id)}
+                          {i < review.approved ? " · Согласовано" : ""}
+                        </div>
+                      ))
+                    : "Без согласования"}
+                </dd>
+              </div>
+              <div>
+                <dt>Подписант</dt>
+                <dd>{person(review.signer)}</dd>
+              </div>
+            </>
+          )}
+        </dl>
+      )}
+      {dvga && f.executor && (
+        <p className="small">Исполнитель — {person(f.executor)}</p>
+      )}
+      {latest && (
+        <div className="consideration-last-event">
+          <div>
+            <span className="muted">Последнее событие · </span>
+            {latest.text}
+          </div>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setHistory(true)}
+          >
+            Вся история
+          </button>
+        </div>
+      )}
+      {history && (
+        <Modal
+          title={"История запроса № " + (r.requestNumber || r.id)}
+          onClose={() => setHistory(false)}
+        >
+          <ol className="kv-history">
+            {f.events
+              .slice()
+              .reverse()
+              .map((ev, i) => (
+                <li key={i}>
+                  <small>
+                    {formatDate(ev.date)} · {ev.time}
+                  </small>
+                  <strong>{ev.actor}</strong>
+                  {ev.text}
+                </li>
+              ))}
+          </ol>
+          <div className="dialog-actions">
+            <Button onClick={() => setHistory(false)}>Закрыть</Button>
+          </div>
+        </Modal>
+      )}
+      {signing && taskMine && task?.action === "sign-response" && (
+        <Modal title="Подписание ответа КВГА" onClose={() => setSigning(false)}>
+          <div className="kv-form">
+            <p>
+              Подписать ответ на запрос № {r.requestNumber || r.id} и направить
+              его с приложениями в ДАВГА?
+            </p>
+            <p>
+              Подписант — <strong>{person(actor)}</strong>
+            </p>
+            <Notice>
+              В макете подписание ЭЦП имитируется. После подтверждения изменить
+              или отозвать ответ нельзя.
+            </Notice>
+            <div className="kv-actions">
+              <Button onClick={() => setSigning(false)}>Отмена</Button>
+              <Button
+                primary
+                onClick={() => {
+                  setSigning(false);
+                  onRespond("sign-response");
+                }}
+              >
+                Подписать и направить
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
       {kind && (
         <Modal title={labels[kind]} onClose={() => setKind(undefined)}>
           <form
             className="kv-form"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (disabled) return;
               try {
-                onChange(r.id, {
+                if (version !== (f.revision || 0))
+                  throw Error(
+                    "Статус запроса изменён. Закройте окно и проверьте текущее назначение.",
+                  );
+                await onChange(r.id, {
                   kind,
                   targets,
                   to,
@@ -406,11 +609,28 @@ export default function AuthorityPanel({
             {kind === "accept" && (
               <Notice tone="amber">
                 {incoming
-                  ? "После подтверждения запрос перейдёт вашему управлению. Задания прежнего управления будут сняты."
-                  : "Принимая запрос, вы подтверждаете, что он относится к компетенции вашего управления. Задания остальных зампредов и руководителей будут сняты."}{" "}
-                Передать запрос в другое управление можно только с согласия его
-                руководителя.
+                  ? "После подтверждения запрос перейдёт вашему управлению. Черновик ответа и вложения предыдущего исполнителя будут удалены."
+                  : "При принятии запроса в работу ваше управление становится ответственным за его исполнение. Задания остальных заместителей председателя и руководителей управлений будут закрыты. При необходимости вы сможете перенаправить запрос в другое управление."}
               </Notice>
+            )}
+            {kind === "change" && !dvga && (
+              <Notice tone="amber">
+                При изменении исполнителя ранее заполненные данные ответа и
+                приложенные к нему файлы будут удалены. Новый исполнитель должен
+                будет сформировать ответ повторно. Продолжить?
+              </Notice>
+            )}
+            {kind === "return" && (
+              <p>
+                Ответ вернётся исполнителю. Полученные согласования будут
+                отменены. Текст и приложения сохранятся.
+              </p>
+            )}
+            {kind === "recall" && (
+              <p>
+                Задания на согласование и подписание будут закрыты. Ответ с
+                приложениями вернётся в черновики.
+              </p>
             )}
             {needsExecutor && (r.responded || r.responsePrepared) && (
               <Notice>
@@ -456,15 +676,15 @@ export default function AuthorityPanel({
                   checked={confirmed}
                   onChange={(e) => setConfirmed(e.target.checked)}
                 />
-                Подтверждаю, что рассмотрение запроса относится к компетенции
-                моего управления.
+                Подтверждаю принятие запроса в работу.
               </label>
             )}
             {kind === "transfer" && (
               <>
                 <Notice>
                   До подтверждения передачи запрос останется за вашим
-                  управлением. Срок ответа не изменится.
+                  управлением. После подтверждения черновик и вложения
+                  исполнителя будут удалены. Срок ответа не изменится.
                 </Notice>
                 <label>
                   Принимающее управление
@@ -514,7 +734,7 @@ export default function AuthorityPanel({
               </label>
             )}
             {kind === "restore" && (
-              <p>Запрос снова будет доступен вам для распределения.</p>
+              <p>Запрос снова будет доступен вам для рассмотрения.</p>
             )}
             {kind === "cancel" && (
               <p>Отменить передачу в управление «{pending?.name}»?</p>

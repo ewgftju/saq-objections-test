@@ -418,7 +418,7 @@ export interface HearingSupplement {
 export interface CaseRequest {
   kvga?: import("./modules/objections/services/kvga").Distribution;
   dvga?: import("./modules/objections/services/kvga").Distribution;
-  responseDraft?: { values: Record<string, string>; savedAt: string };
+  responseDraft?: { values: Record<string, string>; savedAt: string; files?: {name:string; dataUrl:string}[] };
   id: string;
   /** Системный номер запроса в рамках обращения. */
   requestNumber?: string;
@@ -891,6 +891,7 @@ export interface SubjectAppealSubmission {
 }
 
 export interface DemoState {
+  authorityRevision?: number;
   version: number;
   date: string;
   certificateLastNumber?: number;

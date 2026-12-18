@@ -42,11 +42,20 @@ function fixture(direct = false) {
     run,
     respond(
       actor: string,
-      action: "fill-request-response" | "approve-response" | "sign-response",
+      action:
+        | "fill-request-response"
+        | "approve-response"
+        | "sign-response"
+        | "subject-response",
+      route?: { signer: string; approvers: string[] },
     ) {
       const form = new FormData();
       form.set("requestId", request().id);
       form.set("kvgaActor", actor);
+      if (route) {
+        form.set("kvSigner", route.signer);
+        route.approvers.forEach((id) => form.append("kvApprover", id));
+      }
       for (const issue of c().issues)
         for (const field of [
           "authorityFinding",
@@ -104,7 +113,9 @@ test("Единственный назначенный руководитель �
     () => h.run("desk", { kind: "reject", reason: "Ошибка" }),
     /Отклонить его нельзя/,
   );
-  h.run("desk", { kind: "accept", to: "desk-0", confirmed: true });
+  h.run("desk", { kind: "accept", confirmed: true });
+  assert.equal(h.f.executor, undefined);
+  h.run("desk", { kind: "appoint", to: "desk-0" });
   assert.equal(h.f.executor, "desk-0");
 });
 test("Руководители разных зампредов учитываются вместе, зампреды — отдельно", () => {
@@ -136,12 +147,18 @@ test("Параллельное отписание, изменение, возв�
   h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
   assert.throws(() => h.run("desk", { kind: "reject", reason: "  " }));
   h.run("desk", { kind: "reject", reason: "По закупкам" });
-  assert.ok(!maySee(h.r, "desk"));
+  assert.ok(maySee(h.r, "desk"));
+  assert.throws(() => h.run("desk", { kind: "accept", confirmed: true }));
+  h.run("desk", { kind: "restore" });
+  assert.ok(recipients(h.f).includes("desk"));
+  h.run("desk", { kind: "reject", reason: "Не наш вопрос" });
   assert.throws(() => h.run("finance", { kind: "accept", to: "finance" }));
   assert.throws(() =>
     h.run("finance", { kind: "accept", to: "desk-1", confirmed: true }),
   );
-  h.run("finance", { kind: "accept", to: "finance", confirmed: true });
+  h.run("finance", { kind: "accept", confirmed: true });
+  assert.equal(h.f.executor, undefined);
+  h.run("finance", { kind: "appoint", to: "finance" });
   assert.deepEqual(recipients(h.f), ["d4", "finance"]);
   assert.throws(() =>
     h.run("coordination", {
@@ -153,7 +170,7 @@ test("Параллельное отписание, изменение, возв�
   assert.throws(() => h.run("d1", { kind: "assign", targets: ["audit"] }));
   assert.throws(() => h.respond("finance-1", "fill-request-response"));
   h.respond("finance", "fill-request-response");
-  h.respond("finance", "approve-response");
+  assert.throws(() => h.respond("finance", "approve-response"));
   h.respond("d4", "sign-response");
   assert.ok(h.r.responseSigned);
 });
@@ -161,28 +178,43 @@ test("Смена исполнителя, отказ и передача с по�
   const h = fixture();
   const deadline = h.r.deadline;
   h.run("d1", { kind: "assign", targets: ["audit"] });
-  h.run("audit", { kind: "accept", to: "audit-0", confirmed: true });
+  h.run("audit", { kind: "accept", confirmed: true });
+  assert.equal(h.f.executor, undefined);
+  h.run("audit", { kind: "appoint", to: "audit-0" });
   h.r.responseDraft = {
     values: { finding: "Черновик" },
     savedAt: h.state.date,
   };
   h.run("audit", { kind: "change", to: "audit-1", reason: "Отпуск" });
   assert.throws(() => h.respond("audit-0", "fill-request-response"));
+  assert.equal(h.r.responseDraft, undefined);
+  h.r.responseDraft = {
+    values: { newDraft: "проверка" },
+    files: [{ name: "a.pdf", dataUrl: "demo" }],
+    savedAt: h.state.date,
+  };
   h.run("audit", { kind: "transfer", to: "legal", reason: "Компетенция" });
   assert.equal(h.f.owner, "audit");
   assert.throws(() =>
     h.run("audit", { kind: "transfer", to: "desk", reason: "Второе" }),
   );
+  assert.throws(() => h.respond("audit-1", "fill-request-response"));
+  assert.throws(() =>
+    h.run("audit", { kind: "change", to: "audit", reason: "Не менять" }),
+  );
   h.run("legal", { kind: "declineTransfer", reason: "Нет оснований" });
   assert.equal(h.f.executor, "audit-1");
+  assert.equal(h.r.responseDraft?.files?.[0].name, "a.pdf");
   h.run("audit", {
     kind: "transfer",
     to: "desk",
     reason: "Камеральный контроль",
   });
-  h.run("desk", { kind: "accept", confirmed: true, to: "desk-1" });
+  h.run("desk", { kind: "accept", confirmed: true });
+  assert.equal(h.f.executor, undefined);
+  h.run("desk", { kind: "appoint", to: "desk-1" });
   assert.deepEqual(recipients(h.f), ["d2", "desk", "desk-1"]);
-  assert.equal(h.r.responseDraft?.values.finding, "Черновик");
+  assert.equal(h.r.responseDraft, undefined);
   assert.equal(h.r.deadline, deadline);
   assert.throws(() => h.respond("audit-1", "fill-request-response"));
   h.respond("desk-1", "fill-request-response");
@@ -218,15 +250,24 @@ test("Просроченные задания видны активным зам
     ["d1", "d2", "d4"],
   );
 });
-test("Изменение исполнителя после согласования сохраняет текст в черновик и требует новой подписи", () => {
-  const h = fixture();
-  h.run("d1", { kind: "assign", targets: ["audit"] });
-  h.run("audit", { kind: "accept", to: "audit-0", confirmed: true });
+test("После передачи на согласование смена доступна только после возврата. Ответ обнуляется", () => {
+  const h = assigned();
   h.respond("audit-0", "fill-request-response");
   h.respond("audit", "approve-response");
-  h.run("audit", { kind: "change", to: "audit-1", reason: "Замена" });
+  const replace = { kind: "change", to: "audit-1", reason: "Замена" } as const;
+  assert.throws(() => h.run("audit", replace));
+  assert.throws(() =>
+    h.run("audit", { kind: "transfer", to: "desk", reason: "Передача" }),
+  );
+  assert.throws(() =>
+    h.run("audit", { kind: "return", reason: "Нет доступа" }),
+  );
+  h.run("d1", { kind: "return", reason: "Уточнить" });
   assert.equal(h.r.responseApproved, undefined);
   assert.ok(Object.values(h.r.responseDraft!.values).includes("Ответ"));
+  h.run("audit", replace);
+  assert.equal(h.r.responseDraft, undefined);
+  assert.equal(h.r.authorityResponses, undefined);
   assert.throws(() => h.respond("d1", "sign-response"));
   h.respond("audit-1", "fill-request-response");
   assert.equal(
@@ -234,4 +275,76 @@ test("Изменение исполнителя после согласован�
       .length,
     1,
   );
+});
+function assigned() {
+  const h = fixture();
+  h.run("d1", { kind: "assign", targets: ["audit"] });
+  h.run("audit", { kind: "accept", confirmed: true });
+  h.run("audit", { kind: "appoint", to: "audit-0" });
+  return h;
+}
+test("Только выбранные руководители по очереди и один зампред. Отзыв и повторное направление", () => {
+  const h = assigned();
+  for (const invalid of [
+    { approvers: ["audit"], signer: "desk" },
+    { approvers: ["d1"], signer: "d2" },
+    { approvers: [], signer: "d2" },
+    { approvers: ["desk", "desk"], signer: "d2" },
+  ])
+    assert.throws(() => h.respond("audit-0", "fill-request-response", invalid));
+  const send = () =>
+    h.respond("audit-0", "fill-request-response", {
+      approvers: ["audit", "desk"],
+      signer: "d5",
+    });
+  send();
+  assert.throws(() => h.respond("desk", "approve-response"));
+  h.respond("audit", "approve-response");
+  assert.ok(!h.r.responseApproved);
+  assert.throws(() => h.respond("audit", "approve-response"));
+  h.run("desk", { kind: "return", reason: "Проверьте текст" });
+  assert.ok(h.r.responseDraft);
+  send();
+  h.respond("audit", "approve-response");
+  h.respond("desk", "approve-response");
+  assert.throws(() => h.respond("d1", "sign-response"));
+  h.run("audit-0", { kind: "recall", reason: "Правка" });
+  assert.ok(!maySee(h.r, "desk"));
+  assert.ok(!maySee(h.r, "d5"));
+  send();
+  h.respond("audit", "approve-response");
+  h.respond("desk", "approve-response");
+  h.respond("d5", "sign-response");
+  assert.ok(h.r.responseSigned);
+  assert.throws(() => h.run("audit-0", { kind: "recall", reason: "Поздно" }));
+});
+test("Передача без назначения исполнителя ранее отказавшему управлению и запрет двойного назначения", () => {
+  const h = fixture();
+  h.run("d1", { kind: "assign", targets: ["audit"] });
+  h.run("d2", { kind: "assign", targets: ["desk"] });
+  h.run("desk", { kind: "reject", reason: "Отказ" });
+  h.run("audit", { kind: "accept", confirmed: true });
+  assert.throws(() => h.run("desk", { kind: "restore" }));
+  const offer = { kind: "transfer", to: "desk", reason: "Уточнение" } as const;
+  h.run("audit", offer);
+  h.run("audit", { kind: "cancel" });
+  assert.equal(h.f.owner, "audit");
+  h.run("audit", offer);
+  h.run("desk", { kind: "accept", confirmed: true });
+  assert.deepEqual(recipients(h.f), ["d2", "desk"]);
+  assert.throws(() => h.run("audit", { kind: "appoint", to: "audit" }));
+  h.run("desk", { kind: "appoint", to: "desk" });
+  assert.throws(() => h.run("desk", { kind: "appoint", to: "desk-1" }));
+});
+test("КВГА — дополнительный запрос с отзывом и повторным направлением", () => {
+  const h = assigned();
+  h.r.template = "other";
+  h.r.saqRecipient = "kvga";
+  h.respond("audit-0", "subject-response");
+  h.run("audit-0", { kind: "recall", reason: "Проверка" });
+  assert.ok(!h.r.responsePrepared);
+  h.respond("audit-0", "subject-response");
+  h.respond("audit", "approve-response");
+  h.respond("d1", "sign-response");
+  assert.ok(h.r.responseSigned);
 });

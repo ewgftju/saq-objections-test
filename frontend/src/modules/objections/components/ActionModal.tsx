@@ -1,3 +1,5 @@
+import { KvgaReview } from "./KvgaReview";
+import { person } from "../services/authorityDirectory";
 import { appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, certificateStatementSource, protocolStatementTranslation, LANGUAGE_LABELS } from "../services/documentLanguage";
 import type { DocumentLanguage } from "../../../types";
 import { useRef, useState } from "react";
@@ -474,6 +476,10 @@ export default function ActionModal({
   onSaveDraft?: (form: FormData) => void | Promise<void>;
   onClose: () => void;
 }) {
+  const kvRequest=role==="kvga" && (action==="fill-request-response"||action==="subject-response") ? c.requests.find(r=>r.id===requestId) : undefined;
+  const kv=kvRequest?.kvga;
+  const [reviewForm,setReviewForm]=useState<FormData>();
+  const [removedFiles,setRemovedFiles]=useState<number[]>([]);
   const [certificateRevisionAtOpen] = useState(c.certificateRevision ?? 0);
   const [pendingCertificateRequestAtOpen] = useState(() => {
     const request = c.certificateChangeRequests?.at(-1);
@@ -689,7 +695,7 @@ export default function ActionModal({
   );
   return (
     <Modal
-      title={definition.title}
+      title={kv ? "Ответ КВГА на запрос № "+(kvRequest?.requestNumber||kvRequest?.id) : definition.title}
       onClose={onClose}
       wide={
         action === "vote" ||
@@ -737,6 +743,17 @@ export default function ActionModal({
               form.append("requestAttachments", file),
             );
             conclusionFiles.forEach((file) => form.append("conclusionFiles", file));
+            if(kv){
+              if(kv.transfer) throw Error("Дождитесь решения о перенаправлении запроса.");
+              if(action==="subject-response" && !(form.getAll("subjectResponseFiles").some(f=>f instanceof File && f.name) || form.has("savedAttachment"))) throw Error("Приложите файл ответа.");
+              if(action==="fill-request-response") for(const [key,label] of form.entries()){
+                if(/^authority(Finding|Response)(Kk)?_/.test(key) && !String(label).trim()){
+                  const name=definition.fields.find(f=>f.name===key)?.label;
+                  throw Error("Заполните поле «"+name+"».");
+                }
+              }
+              setError("");setReviewForm(form);return;
+            }
             await onSubmit(form);
             onClose();
           } catch (cause) {
@@ -1101,8 +1118,8 @@ export default function ActionModal({
           <>
             <div className="request-modal-details">
               <div>
-                <span>Автор</span>
-                <b>ДВГА/КВГА</b>
+                <span>{kv?"Исполнитель":"Автор"}</span>
+                <b>{kv?person(kv.executor):"ДВГА/КВГА"}</b>
               </div>
             </div>
             {definition.note && <Notice>{definition.note}</Notice>}
@@ -1496,7 +1513,7 @@ export default function ActionModal({
           </>
         ) : action === "subject-response" ? (
           <>
-            {definition.note && <Notice>{definition.note}</Notice>}
+            {kv?<Notice>Приложите ответ на дополнительный запрос КВГА.</Notice>:definition.note && <Notice>{definition.note}</Notice>}
             <label className="field request-attachments-field">
               <span>
                 Файл ответа <span className="required">*</span>
@@ -1506,7 +1523,7 @@ export default function ActionModal({
                 name="subjectResponseFiles"
                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.txt"
                 multiple
-                required
+                required={!kv}
               />
               <small>Можно вложить несколько файлов до 2 МБ каждый.</small>
             </label>
@@ -1817,6 +1834,12 @@ export default function ActionModal({
             <LanguageFields fields={definition.fields} primary={appealLanguage(c)} values={values} />
           </>
         )}
+        {kvRequest?.responseDraft?.files?.map((file,i)=>removedFiles.includes(i)?null:<div className="kv-upload" key={i}>
+          <input type="hidden" name="savedAttachment" value={i}/>
+          <a href={file.dataUrl} download={file.name}>{file.name}</a>
+          <Button onClick={()=>setRemovedFiles([...removedFiles,i])}>Убрать</Button>
+        </div>)}
+        {kv?.transfer && <Notice tone="amber">Запрос на перенаправлении. До решения принимающей стороны можно сохранить черновик.</Notice>}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -1827,7 +1850,7 @@ export default function ActionModal({
           <Button onClick={onClose} disabled={saving}>
             {isRequest || isAnalysis ? "Свернуть" : "Отмена"}
           </Button>
-          {(isRequest || isAnalysis || action === "fill-request-response") && onSaveDraft && (
+          {(isRequest || isAnalysis || action === "fill-request-response" || kv) && onSaveDraft && (
             <Button
               type="button"
               disabled={saving}
@@ -1838,8 +1861,12 @@ export default function ActionModal({
                   setSaving(true);
                   setError("");
                   await onSaveDraft(new FormData(form));
+                  if(kv) {
+                    setRemovedFiles([]);
+                    form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach(el=>el.value="");
+                  }
                   setSavedMessage(
-                    action === "fill-request-response" ? "Черновик ответа сохранён."
+                    kv || action === "fill-request-response" ? "Черновик ответа сохранён."
                     : isAnalysis
                       ? "Черновик справки сохранён."
                       : "Проект запроса сохранён.",
@@ -1857,12 +1884,13 @@ export default function ActionModal({
                 }
               }}
             >
-              {action === "fill-request-response" ? "Сохранить черновик" : isAnalysis ? "Сохранить" : "Сохранить проект"}
+              {kv || action === "fill-request-response" ? "Сохранить черновик" : isAnalysis ? "Сохранить" : "Сохранить проект"}
             </Button>
           )}
-          <Button type="submit" primary disabled={saving || missingRequiredDavga.length > 0}>
+          <Button type="submit" primary disabled={saving || !!kv?.transfer || missingRequiredDavga.length > 0}>
             {saving
               ? "Сохранение..."
+              : kv ? "Направить на согласование и подписание"
               : action === "position"
                 ? "Сохранить полученный ответ"
                 : action === "record-external-response"
@@ -1879,6 +1907,13 @@ export default function ActionModal({
           </Button>
         </div>
       </form>
+      {reviewForm && kv && !kv.transfer && <KvgaReview flow={kv} close={()=>setReviewForm(undefined)} confirm={async(approvers,signer)=>{
+        reviewForm.set("kvSigner",signer);
+        reviewForm.delete("kvApprover");
+        approvers.forEach(a=>reviewForm.append("kvApprover",a));
+        await onSubmit(reviewForm);
+        onClose();
+      }}/>}
     </Modal>
   );
 }

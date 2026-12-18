@@ -1,3 +1,4 @@
+import { draftAttachments } from "./components/KvgaReview";
 import AuthorityPanel, { AuthorityStaff, KvgaDirectory } from "./components/KvgaPanel";
 import { distribute, checkResponse, authorityView, maySee, distribution } from "./services/kvga";
 import { addKvgaExamples } from "./services/kvgaExamples";
@@ -333,7 +334,7 @@ export default function ObjectionsModule() {
   const setActor = authority==="dvga" ? setDvgaActor : setKvgaActor;
   const cabinetCases=authority ? model.state.cases.map(item=>authorityView(item,actor)) : model.state.cases;
   const c = cabinetCases.find((item) => item.id === model.route.caseId);
-  const visibleCases = cabinetCases.filter((item) => caseVisibleToRole(item, model.role));
+  const visibleCases = cabinetCases.filter((item) => caseVisibleToRole(item, model.role) && !(authority==="kvga" && actor.includes("-") && !item.requests.length));
   const notified=(n:DemoState["notifications"][number])=>n.kvgaActor ? n.recipientRole===authority && n.kvgaActor===actor :
     authority ? n.recipientRole===authority && !!n.kind : true;
   const notifications=model.state.notifications.filter(notified);
@@ -1182,7 +1183,8 @@ export default function ObjectionsModule() {
       !files.length
     )
       throw new Error("Вложите хотя бы один полученный файл");
-    if (action === "subject-response" && !files.length)
+    const previousFiles=authority==="kvga" ? draftAttachments(form,c.requests.find(r=>r.id===selectedRequestId)?.responseDraft?.files):[];
+    if (action === "subject-response" && !files.length && !previousFiles.length)
       throw new Error("Вложите хотя бы один файл ответа");
     if (action === "hearing-after-decision-project" && !files.length)
       throw new Error("Вложите протокол заслушивания");
@@ -1217,6 +1219,7 @@ export default function ObjectionsModule() {
           }),
       ),
     );
+    for(const file of previousFiles) attached.push({file:new File([],file.name),dataUrl:file.dataUrl});
     const responseRequestIdBeforeAction =
       action === "fill-request-response"
         ? (authority && selectedRequestId) || c.requests.find(
@@ -1391,6 +1394,11 @@ export default function ObjectionsModule() {
                           : "Вложены полученные файлы",
         text: attached.map(({ file }) => file.name).join(", "),
       });
+    }
+    if(authority==="kvga" && selectedRequestId) {
+      const prepared=updated.requests.find(r=>r.id===selectedRequestId);
+      await model.commitAuthority(next,prepared?.responseApproved?"Ответ направлен на подписание":"Ответ направлен на согласование");
+      return;
     }
     model.commit(
       next,
@@ -2068,16 +2076,28 @@ export default function ObjectionsModule() {
     model.commit(next, "Проект запроса сохранён");
   }
 
-  function saveResponseDraft(caseId: string, form: FormData) {
+  async function saveResponseDraft(caseId: string, form: FormData) {
     const next = structuredClone(model.state);
     const target = next.cases.find(item => item.id === caseId);
     if (!target) throw new Error("Обращение не найдено");
     const selected=dialog?.type==="action"?dialog.requestId:undefined;
-    const request = target.requests.find(item => (!authority || item.id===selected) && !item.cancelled && item.template!=="other" && !item.responded && item.sent && /ДВГА|КВГА/.test(item.recipient) && (model.role === "demo-superuser" || (model.role === "dvga" || model.role === "kvga") && item.recipient.includes(model.role === "kvga" ? "КВГА" : "ДВГА")));
+    const request = target.requests.find(item => (!authority || item.id===selected) && !item.cancelled && (authority==="kvga"||item.template!=="other") && !item.responded && item.sent && /ДВГА|КВГА/.test(item.recipient) && (model.role === "demo-superuser" || (model.role === "dvga" || model.role === "kvga") && item.recipient.includes(model.role === "kvga" ? "КВГА" : "ДВГА")));
     if (!request) throw new Error("Нет доступного запроса для сохранения черновика");
-    if(authority) checkResponse(request,actor,"fill-request-response");
-    request.responseDraft = { values: Object.fromEntries([...form.entries()].filter(([name, value]) => typeof value === "string" && /^authority(Finding|Response)/u.test(name)).map(([name,value]) => [name,String(value)])), savedAt: next.date };
-    model.commit(next, "Черновик ответа сохранён");
+    if(authority) checkResponse(request,actor,request.template==="other"?"subject-response":"fill-request-response",true);
+    const files=draftAttachments(form,request.responseDraft?.files);
+    if(request.kvga) for(const file of form.getAll(request.template==="other"?"subjectResponseFiles":"responseFiles")){
+      if(!(file instanceof File)||!file.name) continue;
+      if(file.size>2*1024*1024 || !/\.(pdf|png|jpe?g|docx?|xlsx?|txt)$/i.test(file.name)) throw Error("Проверьте формат и размер файла «"+file.name+"». Допускается до 2 МБ.");
+      const dataUrl=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(String(reader.result));
+        reader.onerror=()=>reject(Error("Не удалось прочитать файл."));
+        reader.readAsDataURL(file);
+      });
+      files.push({name:file.name,dataUrl});
+    }
+    request.responseDraft = { files,values: Object.fromEntries([...form.entries()].filter(([name, value]) => typeof value === "string" && /^authority(Finding|Response)/u.test(name)).map(([name,value]) => [name,String(value)])), savedAt: next.date };
+    await model.commitAuthority(next, "Черновик ответа сохранён");
   }
 
   function saveAnalysisDraft(caseId: string, form: FormData) {
@@ -2165,7 +2185,7 @@ export default function ObjectionsModule() {
       )}
       {model.route.page === "detail" &&
         (c ? (
-          authority && !c.requests.length && !hasFinalResponseForRecipient(c,authority) ? (
+          authority && !c.requests.length && (actor.includes("-") || !hasFinalResponseForRecipient(c,authority)) ? (
             <Notice>У сотрудника нет заданий по этому запросу. <Button onClick={()=>model.navigate({page:"registry"})}>Открыть реестр</Button></Notice>
           ) : !caseVisibleToRole(c, model.role) ? (
             <Notice tone="amber">
@@ -2186,19 +2206,19 @@ export default function ObjectionsModule() {
               date={model.state.date}
               tab={model.route.tab || "review"}
               role={model.role}
-              kvgaTasks={authority ? c.requests.filter(r=>distribution(r) && !r.responseSigned).map(r=>
+              kvgaTasks={authority ? c.requests.filter(r=>distribution(r) && (!r.responseSigned || r.kvga)).sort((a,b)=>Number(!!a.responseSigned)-Number(!!b.responseSigned)).map(r=>
                 <AuthorityPanel key={c.id+r.id+actor} r={r} actor={actor} date={model.state.date}
-                  onChange={(id,cmd)=>{
+                  onChange={async(id,cmd)=>{
                     const next=distribute(model.state,c.id,id,actor,cmd);
-                    model.commit(next,"Распределение запроса обновлено");
+                    await model.commitAuthority(next,cmd.kind==="return"?"Ответ возвращён на доработку":cmd.kind==="recall"?"Ответ отозван":"Распределение запроса обновлено");
                     if(!maySee(next.cases.find(item=>item.id===c.id)!.requests.find(item=>item.id===id)!,actor))model.navigate({page:"registry"});
                   }}
-                  onRespond={action=>{
+                  onRespond={async action=>{
                     if(action==="approve-response" || action==="sign-response"){
                       const form=new FormData();
                       form.set("requestId",r.id);
                       form.set("authorityActor",actor);
-                      try{model.commit(applyAction(model.state,c.id,action,authority,form),action==="approve-response"?"Ответ согласован":"Ответ подписан и направлен")}
+                      try{await model.commitAuthority(applyAction(model.state,c.id,action,authority,form),action==="approve-response"?"Ответ согласован":"Ответ подписан и направлен")}
                       catch(e){model.setToast(e instanceof Error?e.message:"Не удалось обработать ответ")}
                     }else setDialog({type:"action",action,requestId:r.id});
                   }}
@@ -2472,7 +2492,7 @@ export default function ObjectionsModule() {
           </Notice>
         ))}
       {model.route.page === "sources" && <SourcesPage />}
-      {dialog?.type === "action" && c && (!authority || c.requests.some(r=>r.id===dialog.requestId && distribution(r)?.executor===actor)) && (
+      {dialog?.type === "action" && c && (!authority || c.requests.some(r=>r.id===dialog.requestId && distribution(r)?.executor===actor && !r.responded && !r.responsePrepared)) && (
         <ActionModal
           key={`${c.id}-${dialog.action}-${dialog.requestId || ""}`}
           action={dialog.action}
@@ -2497,7 +2517,7 @@ export default function ObjectionsModule() {
                   )
               : dialog.action === "analysis"
                 ? (form) => saveAnalysisDraft(c.id, form)
-                : dialog.action === "fill-request-response" ? (form) => saveResponseDraft(c.id, form) : undefined
+                : dialog.action === "fill-request-response" || (authority==="kvga" && dialog.action==="subject-response") ? (form) => saveResponseDraft(c.id, form) : undefined
           }
         />
       )}

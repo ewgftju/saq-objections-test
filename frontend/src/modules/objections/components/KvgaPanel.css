@@ -1,81 +1,135 @@
-.kv-flow {
-  background: #f5f9fc;
-  border: 1px solid #cedfea;
-  border-radius: 10px;
-  padding: 18px 20px;
-  margin-bottom: 18px;
-  color: var(--blue-dark);
-  font-size: 14px;
+.kv-process {
+  container-type: inline-size;
   overflow-wrap: anywhere;
 }
-.kv-flow p,
-.kv-form p {
-  margin: 6px 0;
-  color: #485f72;
+.kv-process .section-heading {
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
 }
-.kv-head,
-.kv-line,
+.kv-process .kv-stages li {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 10px 3px;
+  min-width: 0;
+}
+.kv-process .kv-stages strong {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.kv-process .kv-complete .consideration-stage-number {
+  color: #166344;
+  background: #e3f5ec;
+  border-color: #c4e6d5;
+}
+.kv-process .kv-task-actions {
+  display: grid;
+  gap: 8px;
+}
+.kv-process .kv-task-actions .button {
+  margin: 0;
+}
+.kv-process .kv-task-actions:empty {
+  display: none;
+}
+.kv-process .kv-reason {
+  margin-top: 9px;
+  color: #815315;
+}
+.kv-responsible {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+  margin: 18px 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 16px;
+}
+.kv-responsible dt,
+.kv-history small,
+.kv-kicker {
+  font-size: 13px;
+  color: var(--muted);
+}
+.kv-responsible dd {
+  font-size: 14px;
+  margin: 4px 0 0;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.kv-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kv-history li {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.kv-history strong {
+  font-weight: 500;
+}
+.kv-process .consideration-last-event {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  justify-content: space-between;
+  line-height: 1.45;
+  flex-wrap: wrap;
+}
+.kv-process .consideration-last-event div {
+  flex: 1 1 230px;
+}
 .kv-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  gap: 10px;
 }
-.kv-head,
-.kv-line {
-  justify-content: space-between;
+.kv-form p {
+  margin: 0;
+  line-height: 1.5;
 }
-.kv-head h3 {
-  font-size: 19px;
-  line-height: 1.3;
-  margin: 4px 0 2px;
-  color: var(--blue-dark);
-}
-.kv-head > span {
-  color: #406075;
-  background: white;
-  border: 1px solid #dae4eb;
-  border-radius: 6px;
-  padding: 4px 9px;
-  font-size: 13px;
-}
-.kv-head > span.kv-late {
-  color: #a83232;
-  border-color: #f2caca;
-}
-.kv-kicker {
-  font-weight: 500;
-  font-size: 13px;
-  color: #47697f;
-}
-.kv-line {
-  margin: 10px 0;
-  padding: 10px 14px;
-  border: 1px solid #dce6ec;
-  border-radius: 6px;
-  background: white;
-}
-.kv-actions:not(:empty) {
-  margin-top: 14px;
-}
-.kv-flow details {
-  margin-top: 16px;
-  border-top: 1px solid #dce6ec;
-  padding-top: 10px;
-}
-.kv-flow summary {
-  cursor: pointer;
-  color: var(--blue);
-  font-weight: 500;
-}
-.kv-flow details > div {
-  margin: 10px 0;
-}
-.kv-flow small,
 .kv-form small {
   display: block;
-  font-size: 13px;
-  color: #536d80;
+  color: var(--muted);
+  margin-top: 4px;
+}
+@container (max-width: 755px) {
+  .kv-process .kv-stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .kv-process .kv-stages li {
+    flex-direction: row;
+    justify-content: center;
+  }
+}
+@container (max-width: 595px) {
+  .kv-process .consideration-task {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 14px;
+  }
+  .kv-process .kv-task-actions {
+    flex: 0 0 auto;
+  }
+  .kv-process .kv-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kv-process .kv-stages li {
+    flex-direction: column;
+  }
+  .kv-responsible {
+    grid-template-columns: 1fr;
+  }
 }
 .kv-form {
   display: grid;
@@ -136,8 +190,7 @@
   margin-top: 0;
   justify-content: flex-end;
 }
-.kv-form .notice,
-.kv-flow .notice {
+.kv-form .notice {
   margin: 0;
   line-height: 1.5;
 }
@@ -163,9 +216,7 @@
   .kv-person select {
     width: 100%;
   }
-  .kv-flow {
-    padding: 12px;
-  }
+
   .kv-actions .button {
     white-space: normal;
   }
@@ -188,9 +239,85 @@
   color: var(--text);
   line-height: 1.45;
 }
-.kv-directory p { color: #496479; margin: 0 0 10px; }
-.kv-directory section { border-top: 1px solid var(--line); padding: 12px 0; }
-.kv-directory h3 { color: var(--blue-dark); font-size: 16px; margin: 0 0 8px; }
-.kv-directory section > div { padding: 4px 12px; border-left: 3px solid #cee2f0; }
-.kv-directory section > div + div { margin-top: 7px; }
-.kv-directory strong { display: block; font-weight: 500; color: #496479; }
+.kv-directory p {
+  color: #496479;
+  margin: 0 0 10px;
+}
+.kv-directory section {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.kv-directory h3 {
+  color: var(--blue-dark);
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.kv-directory section > div {
+  padding: 4px 12px;
+  border-left: 3px solid #cee2f0;
+}
+.kv-directory section > div + div {
+  margin-top: 7px;
+}
+.kv-directory strong {
+  display: block;
+  font-weight: 500;
+  color: #496479;
+}
+.kv-review-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.kv-review-row label {
+  min-width: 0;
+  flex: 1;
+}
+.kv-form select {
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+.kv-form label {
+  min-width: 0;
+}
+.kv-form > .text-button {
+  justify-self: start;
+}
+.kv-upload {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #f3f9fc;
+  margin: 8px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.kv-upload a {
+  color: var(--blue);
+}
+.kv-process .consideration-stage-number {
+  width: 22px;
+  height: 22px;
+}
+.kv-process .consideration-last-event {
+  margin-top: 12px;
+}
+.kv-process .kv-responsible {
+  margin-bottom: 0;
+}
+@media (max-width: 600px) {
+  .objections-shell:has(.kv-person) .saq-topbar .saq-user > span {
+    display: none;
+  }
+  .objections-shell:has(.kv-person) .saq-topbar .saq-user {
+    flex: 0 0 auto;
+  }
+  .saq-dialog:has(.kv-upload, .kv-form) .button,
+  .objections-shell:has(.kv-person) .saq-dialog .dialog-actions .button {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
