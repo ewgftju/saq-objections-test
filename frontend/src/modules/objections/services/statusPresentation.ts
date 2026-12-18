@@ -1,3 +1,4 @@
+import { distributionLabel } from "./kvgaHistory";
 import { STATUS } from "../../../data/constants";
 import type { CaseRequest, CaseStatus, ObjectionCase, Role } from "../../../types";
 import { isSubjectRole } from "./saqCabinets";
@@ -53,7 +54,7 @@ export function authorityRequestStatusLabel(request: CaseRequest) {
     if(request.kvga.revisionReason) return "На доработке";
     if (!request.kvga.owner) {
       if (Object.values(request.kvga.assignments).some(ids => ids.length)) return "На рассмотрении управления";
-      return request.kvga.redistributionCount ? "Повторное распределение" : "На распределении";
+      return distributionLabel((request.kvga.redistributionCount || 0) + 1);
     }
   }
   if (request.template === "other") return request.responded ? "Ответ направлен" : request.responseApproved ? "Подписание ответа" : request.responsePrepared ? "Согласование ответа" : "Подготовка ответа на запрос";

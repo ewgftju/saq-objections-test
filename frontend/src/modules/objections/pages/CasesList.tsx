@@ -1,5 +1,6 @@
+import { distributionLabel } from "../services/kvgaHistory";
 import { person } from "../services/authorityDirectory";
-import { distribution } from "../services/kvga";
+import { distribution, roundNumber } from "../services/kvga";
 import { useMemo, useState } from "react";
 import { Button, PageHeading } from "../../../components/ui";
 import { CLOSED, TYPES } from "../../../data/constants";
@@ -540,6 +541,7 @@ function InternalCasesList({
                 const request = authorityRole ? authorityStatusRequest(c,role) : undefined;
                 const flow = request && distribution(request);
                 const visibleStatus = caseStatusLabelForRole(c, role);
+                const assignmentLabel = flow && !flow.owner ? distributionLabel(roundNumber(flow)) : undefined;
                 const completedForRole = authorityRole
                   ? visibleStatus === "Ответ направлен"
                   : CLOSED.includes(c.status);
@@ -578,6 +580,7 @@ function InternalCasesList({
                       "—"
                     )}
                     {flow && !flow.owner && <span className="subline">{flow.direct ? "Адресный запрос" : "Общий запрос"}</span>}
+                    {assignmentLabel && assignmentLabel !== visibleStatus && <span className="subline">{assignmentLabel}</span>}
                   </td>
                   {!subjectRole && <td>
                     {(() => {

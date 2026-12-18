@@ -606,6 +606,7 @@ export interface AgendaDetails {
 }
 export interface CaseNotification {
   kvgaActor?: string;
+  kvgaRequestId?: string;
   id: string;
   caseId: string;
   recipient: string;

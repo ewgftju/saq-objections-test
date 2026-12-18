@@ -1,3 +1,4 @@
+import { historyRounds } from "../services/kvgaHistory";
 import { authorityRequestStatusLabel } from "../services/statusPresentation";
 import { deputies } from "../services/authorityDirectory";
 import test from "node:test";
@@ -106,7 +107,7 @@ test("Единственный руководитель отклоняет ад�
   assert.throws(() => h.run("audit", { kind: "reject", reason: " " }));
   const before = h.state.notifications.length;
   h.run("audit", { kind: "reject", reason: "Иное направление" });
-  assert.equal(authorityRequestStatusLabel(h.r), "Повторное распределение");
+  assert.equal(authorityRequestStatusLabel(h.r), "Повторное распределение № 1");
   assert.equal(h.f.direct, undefined);
   assert.equal(h.f.sourceUnit, undefined);
   assert.deepEqual(recipients(h.f), deputies);
@@ -127,6 +128,17 @@ test("Единственный руководитель отклоняет ад�
   assert.equal(authorityRequestStatusLabel(h.r), "На рассмотрении управления");
   h.run("desk", { kind: "reject", reason: "Требуется проверка" });
   assert.equal(h.f.redistributionCount, 2);
+  assert.equal(authorityRequestStatusLabel(h.r), "Повторное распределение № 2");
+  const groups = historyRounds(h.f.events);
+  assert.deepEqual(
+    groups.map((g) => g.number),
+    [3, 2, 1],
+  );
+  assert.equal(groups[0].items[0].actor, "Система");
+  assert.equal(groups[1].items[0].rejectionReason, "Требуется проверка");
+  assert.equal(groups[2].items[0].rejectionReason, "Иное направление");
+  assert.ok(!maySee(h.r, "desk"));
+  assert.throws(() => h.run("desk", { kind: "restore" }));
   assert.deepEqual(recipients(h.f), deputies);
   assert.equal(
     h.state.notifications.filter((n) =>
@@ -159,8 +171,7 @@ test("Отказы разных управлений возвращают зап
   assert.deepEqual(h.f.declined, {});
   assert.equal(Object.keys(h.f.returns).length, 3);
   const alerts = h.state.notifications.filter(
-    (n) =>
-      n.caseId === h.c.id && n.text.includes("Повторное распределение запроса"),
+    (n) => n.caseId === h.c.id && n.text.includes("Повторное распределение №"),
   );
   assert.deepEqual(
     alerts.map((n) => n.kvgaActor),
@@ -169,15 +180,19 @@ test("Отказы разных управлений возвращают зап
   assert.ok(
     alerts.every(
       (n) =>
-        n.text.includes("Проверка отчётности") &&
-        n.text.includes("Иное направление") &&
-        n.text.includes("Управление аудита соответствия"),
+        n.text.includes("Повторное распределение № 1") &&
+        n.text.includes("Вся история") &&
+        !n.text.includes("Проверка отчётности") &&
+        !n.text.includes("Иное направление"),
     ),
   );
   assert.ok(authorityView(h.c, "d5").requests[0].kvga?.returns.desk);
   assert.throws(() => h.run("coordination", reject));
   h.run("d5", { kind: "assign", targets: ["legal"] });
-  h.run("audit", { kind: "restore" });
+  assert.throws(() => h.run("audit", { kind: "restore" }));
+  assert.equal(authorityView(h.c, "audit").requests.length, 0);
+  h.run("d1", { kind: "assign", targets: ["audit"] });
+  assert.ok(maySee(h.r, "audit"));
   h.run("audit", { kind: "accept", confirmed: true });
   assert.ok(!maySee(h.r, "legal"));
   assert.ok(!maySee(h.r, "d5"));
@@ -201,9 +216,11 @@ test("Параллельное отписание, изменение, возв�
   h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
   assert.throws(() => h.run("desk", { kind: "reject", reason: "  " }));
   h.run("desk", { kind: "reject", reason: "По закупкам" });
-  assert.ok(maySee(h.r, "desk"));
+  assert.ok(!maySee(h.r, "desk"));
+  assert.equal(authorityView(h.c, "desk").requests.length, 0);
   assert.throws(() => h.run("desk", { kind: "accept", confirmed: true }));
-  h.run("desk", { kind: "restore" });
+  assert.throws(() => h.run("desk", { kind: "restore" }));
+  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
   assert.ok(recipients(h.f).includes("desk"));
   h.run("desk", { kind: "reject", reason: "Не наш вопрос" });
   assert.throws(() => h.run("finance", { kind: "accept", to: "finance" }));
@@ -418,4 +435,21 @@ test("Старый автоматически принятый запрос бе
   syncAuthorityRequests(active.state);
   assert.equal(active.f.owner, "audit");
   assert.equal(active.f.executor, "audit-0");
+});
+test("История ранее сохранённых запросов относит последний отказ к предыдущему распределению", () => {
+  const event = { date: "2026-12-18", time: "09:30", actor: "Руководитель" };
+  const groups = historyRounds([
+    {
+      ...event,
+      text: "Управление отклонило запрос. Причина — Иной профиль. Запрос возвращён всем заместителям председателя КВГА на повторное распределение.",
+    },
+    { ...event, text: "Назначено · Управление" },
+    { ...event, round: 2, text: "Запрос принят в работу." },
+  ]);
+  assert.deepEqual(
+    groups.map((g) => g.number),
+    [2, 1],
+  );
+  assert.equal(groups[1].items[0].rejectionReason, "Иной профиль.");
+  assert.equal(groups[0].items.length, 3);
 });

@@ -1,3 +1,4 @@
+import { unitById } from "./services/authorityDirectory";
 import { draftAttachments } from "./components/KvgaReview";
 import AuthorityPanel, { AuthorityStaff, KvgaDirectory } from "./components/KvgaPanel";
 import { distribute, checkResponse, authorityView, maySee, distribution } from "./services/kvga";
@@ -335,8 +336,14 @@ export default function ObjectionsModule() {
   const cabinetCases=authority ? model.state.cases.map(item=>authorityView(item,actor)) : model.state.cases;
   const c = cabinetCases.find((item) => item.id === model.route.caseId);
   const visibleCases = cabinetCases.filter((item) => caseVisibleToRole(item, model.role) && !(authority==="kvga" && actor.includes("-") && !item.requests.length));
-  const notified=(n:DemoState["notifications"][number])=>n.kvgaActor ? n.recipientRole===authority && n.kvgaActor===actor :
-    authority ? n.recipientRole===authority && !!n.kind : true;
+  const notified = (n: DemoState["notifications"][number]) => {
+    if (!n.kvgaActor) return authority ? n.recipientRole === authority && !!n.kind : true;
+    if (n.recipientRole !== authority || n.kvgaActor !== actor) return false;
+    if (authority !== "kvga" || !unitById(actor)) return true;
+    return cabinetCases.find(item => item.id === n.caseId)?.requests.some(
+      request => !n.kvgaRequestId || request.id === n.kvgaRequestId,
+    ) ?? false;
+  };
   const notifications=model.state.notifications.filter(notified);
   const activeCommissionMember =
     COMMISSION_ATTENDANCE_MEMBERS.find(
@@ -2211,9 +2218,8 @@ export default function ObjectionsModule() {
                   onChange={async(id,cmd)=>{
                     const next=distribute(model.state,c.id,id,actor,cmd);
                     const updatedRequest = next.cases.find(item=>item.id===c.id)!.requests.find(item=>item.id===id)!;
-                    const redistributed = updatedRequest.kvga?.redistributionCount !== r.kvga?.redistributionCount;
-                    await model.commitAuthority(next, redistributed
-                      ? "Запрос возвращён всем заместителям председателя КВГА для повторного распределения"
+                    await model.commitAuthority(next, cmd.kind === "reject"
+                      ? "Запрос отклонён"
                       : cmd.kind==="return"?"Ответ возвращён на доработку":cmd.kind==="recall"?"Ответ отозван":"Распределение запроса обновлено");
                     if(!maySee(updatedRequest,actor))model.navigate({page:"registry"});
                   }}

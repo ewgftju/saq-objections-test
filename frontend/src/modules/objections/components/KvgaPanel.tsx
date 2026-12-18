@@ -1,3 +1,4 @@
+import { distributionLabel } from "../services/kvgaHistory";
 import { authorityRequestStatusLabel } from "../services/statusPresentation";
 import { useState } from "react";
 import type { Action, CaseRequest } from "../../../types";
@@ -19,8 +20,10 @@ import {
   isLastReviewer,
   lastDeputyNotice,
   responseTask,
+  roundNumber,
   type Command,
 } from "../services/kvga";
+import { KvgaHistory } from "./KvgaHistory";
 import "./KvgaPanel.css";
 
 export function KvgaDirectory() {
@@ -140,14 +143,9 @@ export default function AuthorityPanel({
   const pending = unitById(f.transfer?.unit);
   const deputy = deputies.includes(actor);
   const selected = f.assignments[actor] || [];
-  const declined = !owner && !!(f.declined[actor] || f.returns[actor]);
-  const last = isLastReviewer(f, actor);
-  const lastDeputy = deputy && last;
-  const lastHead = !deputy && last;
+  const declined = !owner && deputy && !!f.declined[actor];
+  const lastDeputy = deputy && isLastReviewer(f, actor);
   const repeat = !owner && !!f.redistributionCount;
-  const refusals = Object.entries(f.returns).filter(
-    ([id]) => repeat || unitById(id)?.deputy === actor,
-  );
   const mine = owner?.id === actor;
   const incoming = pending?.id === actor;
   const due = addWorkdays(r.sent!, 2);
@@ -354,7 +352,7 @@ export default function AuthorityPanel({
               <p>
                 {repeat
                   ? stage === 0
-                    ? "Все назначенные руководители отклонили запрос. Выберите управление с учётом причин отклонения."
+                    ? "Все назначенные руководители отклонили запрос. Причины указаны в разделе «Вся история»."
                     : "Запрос направлен на повторное рассмотрение."
                   : f.direct
                     ? "Адресный запрос" +
@@ -366,7 +364,6 @@ export default function AuthorityPanel({
                 Определите, относится ли вопрос к компетенции вашего управления.
               </p>
             ))}
-          {declined && <p>Причина — {f.declined[actor] || f.returns[actor]}</p>}
           {!f.owner &&
             deputy &&
             selected.map((id) => (
@@ -435,22 +432,6 @@ export default function AuthorityPanel({
           {actions}
         </div>
       </div>
-      {!owner && deputy && refusals.length > 0 && (
-        <section className="kv-refusals">
-          <h4>Причины отклонения</h4>
-          <dl>
-            {refusals.map(([id, reason]) => (
-              <div key={id}>
-                <dt>
-                  {unitById(id)?.name}
-                  <small>{person(id)}</small>
-                </dt>
-                <dd>{reason}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
       {showRoles && (
         <dl className="kv-responsible">
           <div>
@@ -497,10 +478,16 @@ export default function AuthorityPanel({
       )}
       {latest && (
         <div className="consideration-last-event">
-          <div>
-            <span className="muted">Последнее событие · </span>
-            {latest.text}
-          </div>
+          {dvga ? (
+            <div>
+              <span className="muted">Последнее событие · </span>
+              {latest?.text}
+            </div>
+          ) : status !== distributionLabel(roundNumber(f)) ? (
+            <div className="kv-round-summary">
+              <strong>{distributionLabel(roundNumber(f))}</strong>
+            </div>
+          ) : null}
           <button
             type="button"
             className="text-button"
@@ -515,20 +502,7 @@ export default function AuthorityPanel({
           title={"История запроса № " + (r.requestNumber || r.id)}
           onClose={() => setHistory(false)}
         >
-          <ol className="kv-history">
-            {f.events
-              .slice()
-              .reverse()
-              .map((ev, i) => (
-                <li key={i}>
-                  <small>
-                    {formatDate(ev.date)} · {ev.time}
-                  </small>
-                  <strong>{ev.actor}</strong>
-                  {ev.text}
-                </li>
-              ))}
-          </ol>
+          <KvgaHistory flow={f} dvga={dvga} />
           <div className="dialog-actions">
             <Button onClick={() => setHistory(false)}>Закрыть</Button>
           </div>
@@ -616,9 +590,6 @@ export default function AuthorityPanel({
                       <span>
                         <b>{u.name}</b>
                         <small>{u.head}</small>
-                        {f.returns[u.id] && (
-                          <small>Причина отклонения — {f.returns[u.id]}</small>
-                        )}
                       </span>
                     </label>
                   ))}
@@ -757,21 +728,13 @@ export default function AuthorityPanel({
             {kind === "cancel" && (
               <p>Отменить передачу в управление «{pending?.name}»?</p>
             )}
-            {kind === "reject" &&
-              (lastHead ? (
-                <Notice tone="amber">
-                  Ваше управление осталось единственным получателем. Если вы
-                  отклоните запрос, система вернёт его всем заместителям
-                  председателя КВГА для повторного распределения. Срок
-                  исполнения останется прежним.
-                </Notice>
-              ) : (
-                <p>
-                  {deputy
-                    ? "Запрос останется у других заместителей председателя. Ваши назначения будут сняты."
-                    : "Курирующий заместитель председателя получит причину отклонения. Запрос останется у других назначенных управлений."}
-                </p>
-              ))}
+            {kind === "reject" && (
+              <p>
+                {deputy
+                  ? "Запрос останется у других заместителей председателя. Ваши назначения будут сняты."
+                  : "После отклонения запрос будет недоступен вам до повторного назначения."}
+              </p>
+            )}
             {needsReason && (
               <label>
                 Причина <span className="text-danger">*</span>
