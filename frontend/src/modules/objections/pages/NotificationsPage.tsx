@@ -75,7 +75,7 @@ export default function NotificationsPage({
                     <td>{formatDate(notification.date)}</td>
                     <td>{notification.recipient}</td>
                     <td>
-                      {notification.text}
+                      {notification.kvgaActor ? <span style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{notification.text}</span> : notification.text}
                       {notification.kind === "attendance-poll" && !notification.read && (
                         <span className="badge blue notification-new-badge">Новое</span>
                       )}

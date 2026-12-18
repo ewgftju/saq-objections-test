@@ -51,7 +51,10 @@ export function authorityRequestStatusLabel(request: CaseRequest) {
     if(request.kvga.transfer) return "На перенаправлении";
     if(request.kvga.owner && !request.kvga.executor) return "Назначение исполнителя";
     if(request.kvga.revisionReason) return "На доработке";
-    if(!request.kvga.owner) return Object.values(request.kvga.assignments).some(ids=>ids.length) ? "На рассмотрении управления" : "На распределении";
+    if (!request.kvga.owner) {
+      if (Object.values(request.kvga.assignments).some(ids => ids.length)) return "На рассмотрении управления";
+      return request.kvga.redistributionCount ? "Повторное распределение" : "На распределении";
+    }
   }
   if (request.template === "other") return request.responded ? "Ответ направлен" : request.responseApproved ? "Подписание ответа" : request.responsePrepared ? "Согласование ответа" : "Подготовка ответа на запрос";
   if (request.responseSigned) return "Ответ направлен";

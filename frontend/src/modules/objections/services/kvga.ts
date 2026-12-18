@@ -24,8 +24,9 @@ export type Distribution = {
   assignments: Record<string, string[]>;
   declined: Record<string, string>;
   returns: Record<string, string>;
+  redistributionCount?: number;
+  autoAccepted?: boolean; // Маркер автоматического назначения в предыдущей версии макета.
   owner?: string;
-  autoAccepted?: boolean;
   executor?: string;
   transfer?: { unit: string; reason: string };
   revision?: number;
@@ -72,22 +73,19 @@ export function recipients(f: Distribution): string[] {
     f.declined[d] ? [] : [d, ...(f.assignments[d] || [])],
   );
 }
+const redistributionNotice =
+  "Все назначенные руководители управлений отклонили запрос. Ответственное управление не определено. Просим повторно распределить запрос с учётом причин отклонения.";
+
 export const lastDeputyNotice =
   "Отклонение запроса недоступно, поскольку остальные заместители председателя КВГА отказались от его рассмотрения.";
 
-// Учитываем руководителей всех назначенных управлений независимо от куратора.
-export function activeHeads(f: Distribution) {
-  return new Set(
-    f.deputies.flatMap((id) => (f.declined[id] ? [] : f.assignments[id] || [])),
-  );
-}
-
+// Считаем зампредов и руководителей отдельно, по всем назначениям одного запроса.
 export function isLastReviewer(f: Distribution, actor: string) {
   if (f.owner) return false;
   const active = f.deputies.filter((id) => !f.declined[id]);
   if (f.deputies.includes(actor))
     return active.length === 1 && active[0] === actor;
-  const heads = activeHeads(f);
+  const heads = new Set(active.flatMap((id) => f.assignments[id] || []));
   return heads.size === 1 && heads.has(actor);
 }
 export function maySee(r: CaseRequest, actor: string) {
@@ -285,7 +283,32 @@ export function syncAuthorityRequests(state: DemoState) {
               : "Поступил запрос для распределения.",
           );
         }
-      } else if (r.kvga) updateDirectory(state, c, r);
+      } else if (r.kvga) {
+        updateDirectory(state, c, r);
+        const f = r.kvga;
+        // До назначения исполнителя последний получатель снова может принять или отклонить запрос.
+        if (
+          f.autoAccepted &&
+          f.owner &&
+          !f.executor &&
+          !f.transfer &&
+          !r.responsePrepared &&
+          !r.responded
+        ) {
+          const unit = unitById(f.owner);
+          if (unit) {
+            f.assignments = { [unit.deputy]: [unit.id] };
+            delete f.owner;
+            delete f.autoAccepted;
+            logKvga(
+              r,
+              "Система",
+              state.date,
+              "Автоматическое принятие отменено. Руководителю управления доступно принятие или отклонение запроса.",
+            );
+          }
+        }
+      }
       const flow = distribution(r)!;
       const task = responseTask(r);
       if (task && !flow.transfer)
@@ -359,7 +382,7 @@ export function logKvga(
   r.kvga.events.push({
     date,
     time: new Date().toLocaleTimeString("ru-RU"),
-    actor: staffLabel(actor),
+    actor: actor === "Система" ? actor : staffLabel(actor),
     text,
   });
   r.kvga.revision = (r.kvga.revision || 0) + 1;
@@ -487,7 +510,6 @@ export function distribute(
   const validExecutor =
     cmd.to === actor || staffOf(actor).some((s) => s.id === cmd.to);
   let text: string;
-  let automaticEvent: string | undefined;
   const reviewing = !!(r.responded || r.responsePrepared || r.responseApproved);
   if (r.kvga && reviewing && !["return", "recall"].includes(cmd.kind))
     throw Error("Сначала верните ответ на доработку или отзовите его.");
@@ -547,19 +569,11 @@ export function distribute(
       break;
     }
     case "reject": {
-      const previousHeads = activeHeads(f);
       ensure(!current && !f.declined[actor] && !f.returns[actor]);
-      if (isLastReviewer(f, actor))
-        throw Error(
-          deputy
-            ? lastDeputyNotice
-            : "Запрос остался только у вашего управления. Отклонить его нельзя.",
-        );
       if (deputy) {
+        if (isLastReviewer(f, actor)) throw Error(lastDeputyNotice);
         ensure(!f.direct);
         f.declined[actor] = requireReason();
-        for (const id of Object.keys(f.returns))
-          if (unitById(id)?.deputy === actor) delete f.returns[id];
         delete f.assignments[actor];
         text = "Запрос отклонён. " + reason;
       } else {
@@ -568,30 +582,36 @@ export function distribute(
           (id) => id !== actor,
         );
         f.returns[actor] = requireReason();
-        text = "Возврат из управления «" + head.short + "». " + reason;
-        notify([head.deputy], text);
-      }
-
-      // Единственный первоначальный адресат подтверждает принятие сам.
-      // После отказов переход к одному оставшемуся выполняется атомарно.
-      const remaining = activeHeads(f);
-      if (previousHeads.size > 1 && remaining.size === 1) {
-        const last = unitById([...remaining][0]);
-        ensure(last);
-        f.owner = last.id;
-        f.autoAccepted = true;
-        f.assignments = {};
-        automaticEvent =
-          "После отклонения запроса остальными получателями система автоматически закрепила его за управлением «" +
-          last.short +
-          "».";
-        notify(
-          [last.id],
-          "Запрос № " +
-            (r.requestNumber || r.id) +
-            " автоматически принят вашим управлением в работу. Назначьте исполнителя или перенаправьте запрос в другое управление.",
-        );
-        notify([last.deputy], automaticEvent);
+        text = head.name + " отклонило запрос. Причина — " + reason;
+        if (Object.values(f.assignments).some((ids) => ids.length)) {
+          notify([head.deputy], text);
+        } else {
+          // Новый круг открывается только по последнему отказу руководителя.
+          // Отказы управлений остаются доступны для просмотра и отзыва.
+          f.redistributionCount = (f.redistributionCount || 0) + 1;
+          f.deputies = [...deputies];
+          f.assignments = {};
+          f.declined = {};
+          delete f.direct;
+          delete f.sourceUnit;
+          const reasons = Object.entries(f.returns)
+            .map(
+              ([id, reason]) =>
+                (unitById(id)?.name || person(id)) + " — " + reason,
+            )
+            .join("\n• ");
+          notify(
+            f.deputies,
+            "Повторное распределение запроса № " +
+              (r.requestNumber || r.id) +
+              ". " +
+              redistributionNotice +
+              "\n• " +
+              reasons,
+          );
+          text +=
+            " Запрос возвращён всем заместителям председателя КВГА на повторное распределение.";
+        }
       }
       break;
     }
@@ -739,19 +759,5 @@ export function distribute(
     title: r.dvga ? "Распределение запроса ДВГА" : "Распределение запроса КВГА",
     text: time + " · " + (r.requestNumber || r.id) + " · " + text,
   });
-  if (automaticEvent) {
-    f.events.push({
-      date: next.date,
-      time,
-      actor: "Система",
-      text: automaticEvent,
-    });
-    c.history.push({
-      date: next.date,
-      actor: "Система",
-      title: "Автоматическое принятие запроса КВГА",
-      text: time + " · " + (r.requestNumber || r.id) + " · " + automaticEvent,
-    });
-  }
   return next;
 }

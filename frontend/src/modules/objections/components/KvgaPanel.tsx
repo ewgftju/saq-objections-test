@@ -15,7 +15,6 @@ import {
   staffLabel,
 } from "../services/authorityDirectory";
 import {
-  activeHeads,
   distribution,
   isLastReviewer,
   lastDeputyNotice,
@@ -143,10 +142,12 @@ export default function AuthorityPanel({
   const selected = f.assignments[actor] || [];
   const declined = !owner && !!(f.declined[actor] || f.returns[actor]);
   const last = isLastReviewer(f, actor);
-  const finalPair = !owner && !deputy && activeHeads(f).size === 2;
-  const rejectionNotice = deputy
-    ? lastDeputyNotice
-    : "Отклонение недоступно. Ваше управление — единственный получатель запроса. Примите запрос в работу. При необходимости вы сможете передать его другому управлению.";
+  const lastDeputy = deputy && last;
+  const lastHead = !deputy && last;
+  const repeat = !owner && !!f.redistributionCount;
+  const refusals = Object.entries(f.returns).filter(
+    ([id]) => repeat || unitById(id)?.deputy === actor,
+  );
   const mine = owner?.id === actor;
   const incoming = pending?.id === actor;
   const due = addWorkdays(r.sent!, 2);
@@ -192,7 +193,7 @@ export default function AuthorityPanel({
     ].includes(kind);
   const needsExecutor = kind === "appoint" || kind === "change";
   const disabled =
-    (kind === "reject" && last) ||
+    (kind === "reject" && lastDeputy) ||
     (needsReason && !reason.trim()) ||
     (kind === "assign" &&
       (!targets.length ||
@@ -235,7 +236,9 @@ export default function AuthorityPanel({
             ? deputy
               ? selected.length
                 ? "Ожидается решение управления"
-                : "Распределите запрос"
+                : repeat
+                  ? "Повторно распределите запрос"
+                  : "Распределите запрос"
               : "Рассмотрите запрос"
             : !f.executor
               ? mine
@@ -264,12 +267,12 @@ export default function AuthorityPanel({
     ) : deputy ? (
       <>
         {button("assign", true)}
-        {f.direct ? button("redirect") : button("reject", false, last)}
+        {f.direct ? button("redirect") : button("reject", false, lastDeputy)}
       </>
     ) : (
       <>
         {button("accept", true)}
-        {!last && button("reject")}
+        {button("reject")}
       </>
     )
   ) : incoming ? (
@@ -349,10 +352,14 @@ export default function AuthorityPanel({
             !declined &&
             (deputy ? (
               <p>
-                {f.direct
-                  ? "Адресный запрос" +
-                    (f.sourceUnit ? " · " + unitById(f.sourceUnit)?.name : "")
-                  : "Общий запрос · Курирующий заместитель председателя не определён"}
+                {repeat
+                  ? stage === 0
+                    ? "Все назначенные руководители отклонили запрос. Выберите управление с учётом причин отклонения."
+                    : "Запрос направлен на повторное рассмотрение."
+                  : f.direct
+                    ? "Адресный запрос" +
+                      (f.sourceUnit ? " · " + unitById(f.sourceUnit)?.name : "")
+                    : "Общий запрос · Курирующий заместитель председателя не определён"}
               </p>
             ) : (
               <p>
@@ -367,15 +374,6 @@ export default function AuthorityPanel({
                 {unitById(id)?.name} · {person(id)}
               </p>
             ))}
-          {!f.owner &&
-            deputy &&
-            Object.entries(f.returns)
-              .filter(([id]) => unitById(id)?.deputy === actor)
-              .map(([id, msg]) => (
-                <p key={id}>
-                  Отклонено · {person(id)} — {msg}
-                </p>
-              ))}
           {pending && (
             <>
               <p>
@@ -390,13 +388,6 @@ export default function AuthorityPanel({
             <p>
               До решения принимающей стороны можно сохранить черновик.
               Направление ответа временно недоступно.
-            </p>
-          )}
-          {f.autoAccepted && !pending && !signed && !f.executor && (
-            <p>
-              {mine
-                ? "Запрос автоматически принят в работу вашим управлением после отказа остальных получателей."
-                : "Запрос автоматически закреплён за последним оставшимся управлением."}
             </p>
           )}
           {!pending && !signed && !f.executor && owner && (
@@ -431,13 +422,12 @@ export default function AuthorityPanel({
           {!signed && date > due && (
             <p className="text-danger">Срок исполнения истёк</p>
           )}
-          {last && !(deputy && f.direct) && (
+          {lastDeputy && !f.direct && (
             <p className="kv-reason">
-              {rejectionNotice}{" "}
-              {deputy &&
-                (selected.length
-                  ? "При необходимости измените распределение."
-                  : "Направьте запрос в профильное управление.")}
+              {lastDeputyNotice}{" "}
+              {selected.length
+                ? "При необходимости измените распределение."
+                : "Направьте запрос в профильное управление."}
             </p>
           )}
         </div>
@@ -445,6 +435,22 @@ export default function AuthorityPanel({
           {actions}
         </div>
       </div>
+      {!owner && deputy && refusals.length > 0 && (
+        <section className="kv-refusals">
+          <h4>Причины отклонения</h4>
+          <dl>
+            {refusals.map(([id, reason]) => (
+              <div key={id}>
+                <dt>
+                  {unitById(id)?.name}
+                  <small>{person(id)}</small>
+                </dt>
+                <dd>{reason}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       {showRoles && (
         <dl className="kv-responsible">
           <div>
@@ -610,6 +616,9 @@ export default function AuthorityPanel({
                       <span>
                         <b>{u.name}</b>
                         <small>{u.head}</small>
+                        {f.returns[u.id] && (
+                          <small>Причина отклонения — {f.returns[u.id]}</small>
+                        )}
                       </span>
                     </label>
                   ))}
@@ -749,19 +758,18 @@ export default function AuthorityPanel({
               <p>Отменить передачу в управление «{pending?.name}»?</p>
             )}
             {kind === "reject" &&
-              (finalPair ? (
+              (lastHead ? (
                 <Notice tone="amber">
-                  После отклонения запроса система автоматически закрепит его за
-                  оставшимся управлением. Отозвать отклонение после этого
-                  нельзя.
+                  Ваше управление осталось единственным получателем. Если вы
+                  отклоните запрос, система вернёт его всем заместителям
+                  председателя КВГА для повторного распределения. Срок
+                  исполнения останется прежним.
                 </Notice>
-              ) : last ? (
-                <Notice tone="amber">{rejectionNotice}</Notice>
               ) : (
                 <p>
                   {deputy
-                    ? "Запрос останется у других зампредов. Ваши назначения будут сняты."
-                    : "Курирующий зампред получит причину отказа. Запрос останется у других назначенных управлений."}
+                    ? "Запрос останется у других заместителей председателя. Ваши назначения будут сняты."
+                    : "Курирующий заместитель председателя получит причину отклонения. Запрос останется у других назначенных управлений."}
                 </p>
               ))}
             {needsReason && (

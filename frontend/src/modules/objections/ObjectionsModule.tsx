@@ -2210,8 +2210,12 @@ export default function ObjectionsModule() {
                 <AuthorityPanel key={c.id+r.id+actor} r={r} actor={actor} date={model.state.date}
                   onChange={async(id,cmd)=>{
                     const next=distribute(model.state,c.id,id,actor,cmd);
-                    await model.commitAuthority(next,cmd.kind==="return"?"Ответ возвращён на доработку":cmd.kind==="recall"?"Ответ отозван":"Распределение запроса обновлено");
-                    if(!maySee(next.cases.find(item=>item.id===c.id)!.requests.find(item=>item.id===id)!,actor))model.navigate({page:"registry"});
+                    const updatedRequest = next.cases.find(item=>item.id===c.id)!.requests.find(item=>item.id===id)!;
+                    const redistributed = updatedRequest.kvga?.redistributionCount !== r.kvga?.redistributionCount;
+                    await model.commitAuthority(next, redistributed
+                      ? "Запрос возвращён всем заместителям председателя КВГА для повторного распределения"
+                      : cmd.kind==="return"?"Ответ возвращён на доработку":cmd.kind==="recall"?"Ответ отозван":"Распределение запроса обновлено");
+                    if(!maySee(updatedRequest,actor))model.navigate({page:"registry"});
                   }}
                   onRespond={async action=>{
                     if(action==="approve-response" || action==="sign-response"){

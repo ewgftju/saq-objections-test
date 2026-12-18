@@ -1,3 +1,5 @@
+import { authorityRequestStatusLabel } from "../services/statusPresentation";
+import { deputies } from "../services/authorityDirectory";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -14,7 +16,6 @@ import {
   maySee,
   type Command,
 } from "../services/kvga";
-import { authorityRequestStatusLabel } from "../services/statusPresentation";
 import { applyAction } from "../services/workflow";
 
 function fixture(direct = false) {
@@ -97,86 +98,99 @@ test("Последний зампред не может отказаться, о
   h.run("d4", { kind: "reject", reason: "Ошибка" });
   assert.deepEqual(recipients(h.f), ["d1"]);
 });
-test("Единственный назначенный руководитель не может отклонить даже адресный запрос", () => {
+test("Единственный руководитель отклоняет адресный запрос, всем зампредам возвращается задание", () => {
   const h = fixture(true);
+  const { sent, deadline } = h.r;
   h.run("d1", { kind: "assign", targets: ["audit"] });
   assert.ok(isLastReviewer(h.f, "audit"));
-  assert.throws(
-    () => h.run("audit", { kind: "reject", reason: "Иное направление" }),
-    /Отклонить его нельзя/,
+  assert.throws(() => h.run("audit", { kind: "reject", reason: " " }));
+  const before = h.state.notifications.length;
+  h.run("audit", { kind: "reject", reason: "Иное направление" });
+  assert.equal(authorityRequestStatusLabel(h.r), "Повторное распределение");
+  assert.equal(h.f.direct, undefined);
+  assert.equal(h.f.sourceUnit, undefined);
+  assert.deepEqual(recipients(h.f), deputies);
+  assert.equal(h.f.returns.audit, "Иное направление");
+  syncAuthorityRequests(h.state);
+  const messages = h.state.notifications.slice(before);
+  assert.deepEqual(
+    messages.map((n) => n.kvgaActor),
+    deputies,
   );
-  assert.deepEqual(recipients(h.f), ["d1", "audit"]);
-  h.run("d1", { kind: "redirect", to: "d2", reason: "Уточнено направление" });
-  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
-  assert.ok(!isLastReviewer(h.f, "desk"));
-  h.run("coordination", { kind: "reject", reason: "Камеральный контроль" });
-  assert.equal(h.f.owner, "desk");
-  assert.equal(h.f.autoAccepted, true);
-  assert.equal(h.f.executor, undefined);
-  assert.throws(() => h.run("desk", { kind: "accept", confirmed: true }));
-  assert.throws(() => h.run("desk", { kind: "reject", reason: "Ошибка" }));
+  assert.ok(
+    messages.every(
+      (n) => n.text.includes("Повторное распределение") && !n.read,
+    ),
+  );
+  assert.throws(() => h.run("audit", { kind: "accept", confirmed: true }));
+  h.run("d2", { kind: "assign", targets: ["desk"] });
+  assert.equal(authorityRequestStatusLabel(h.r), "На рассмотрении управления");
+  h.run("desk", { kind: "reject", reason: "Требуется проверка" });
+  assert.equal(h.f.redistributionCount, 2);
+  assert.deepEqual(recipients(h.f), deputies);
+  assert.equal(
+    h.state.notifications.filter((n) =>
+      n.text.includes("Повторное распределение"),
+    ).length,
+    deputies.length * 2,
+  );
+  h.run("d2", { kind: "assign", targets: ["desk"] });
+  h.run("desk", { kind: "accept", confirmed: true });
+  assert.deepEqual(recipients(h.f), ["d2", "desk"]);
+  assert.throws(() => h.run("audit", { kind: "restore" }));
   h.run("desk", { kind: "appoint", to: "desk-0" });
   assert.equal(h.f.executor, "desk-0");
-});
-test("Отказ предпоследнего руководителя автоматически закрепляет запрос за оставшимся управлением другого куратора", () => {
-  const h = fixture();
-  const { sent, deadline } = h.r;
-  const reject = { kind: "reject", reason: "Другое направление" } as const;
-  h.run("d1", { kind: "assign", targets: ["audit"] });
-  assert.equal(h.f.owner, undefined);
-  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
-  h.run("d4", reject);
-  h.run("coordination", reject);
-  assert.equal(h.f.owner, undefined);
-  assert.equal(authorityRequestStatusLabel(h.r), "На рассмотрении управления");
-  h.run("audit", reject);
-  assert.equal(h.f.owner, "desk");
-  assert.equal(h.f.executor, undefined);
-  assert.deepEqual(recipients(h.f), ["d2", "desk"]);
-  assert.equal(authorityRequestStatusLabel(h.r), "Назначение исполнителя");
-  assert.equal(h.f.events.at(-1)?.actor, "Система");
-  assert.equal(h.c.history.at(-1)?.actor, "Система");
   assert.deepEqual([h.r.sent, h.r.deadline], [sent, deadline]);
-  assert.throws(() => h.run("audit", { kind: "restore" }));
-  assert.throws(() => h.run("d4", { kind: "restore" }));
-  assert.throws(() =>
-    h.run("d2", { kind: "assign", targets: ["coordination"] }),
-  );
-  assert.throws(() => h.run("desk", reject));
-  assert.throws(() => h.run("d5", reject));
-  syncAuthorityRequests(h.state);
-  assert.equal(
-    h.state.notifications.filter(
-      (n) =>
-        n.caseId === h.c.id &&
-        n.kvgaActor === "desk" &&
-        n.text.includes("автоматически принят"),
-    ).length,
-    1,
-  );
-  const stored = createDemoRepository({
-    getItem: () => JSON.stringify(h.state),
-    setItem() {},
-  }).load();
-  assert.equal(
-    stored.cases.find((item) => item.id === h.c.id)?.requests[0].kvga?.owner,
-    "desk",
-  );
-  h.run("desk", { kind: "appoint", to: "desk-0" });
-  h.respond("desk-0", "fill-request-response");
-  h.respond("desk", "approve-response");
-  h.respond("d2", "sign-response");
-  assert.ok(h.r.responseSigned);
 });
-test("Отклонение зампредом без назначений не приводит к преждевременному принятию", () => {
+test("Отказы разных управлений возвращают запрос всем, в том числе отклонившим зампредам, только после последнего отказа", () => {
   const h = fixture();
   const reject = { kind: "reject", reason: "Иное направление" } as const;
   h.run("d1", { kind: "assign", targets: ["audit"] });
+  h.run("d2", { kind: "assign", targets: ["desk", "coordination"] });
   h.run("d5", reject);
-  assert.equal(h.f.owner, undefined);
-  h.run("d2", { kind: "assign", targets: ["desk"] });
-  h.run("d2", reject);
+  h.run("d4", reject);
+  h.run("audit", reject);
+  h.run("desk", { kind: "reject", reason: "Проверка отчётности" });
+  assert.ok(isLastReviewer(h.f, "coordination"));
+  assert.equal(h.f.redistributionCount, undefined);
+  assert.equal(authorityRequestStatusLabel(h.r), "На рассмотрении управления");
+  h.run("coordination", reject);
+  assert.deepEqual(recipients(h.f), deputies);
+  assert.deepEqual(h.f.declined, {});
+  assert.equal(Object.keys(h.f.returns).length, 3);
+  const alerts = h.state.notifications.filter(
+    (n) =>
+      n.caseId === h.c.id && n.text.includes("Повторное распределение запроса"),
+  );
+  assert.deepEqual(
+    alerts.map((n) => n.kvgaActor),
+    deputies,
+  );
+  assert.ok(
+    alerts.every(
+      (n) =>
+        n.text.includes("Проверка отчётности") &&
+        n.text.includes("Иное направление") &&
+        n.text.includes("Управление аудита соответствия"),
+    ),
+  );
+  assert.ok(authorityView(h.c, "d5").requests[0].kvga?.returns.desk);
+  assert.throws(() => h.run("coordination", reject));
+  h.run("d5", { kind: "assign", targets: ["legal"] });
+  h.run("audit", { kind: "restore" });
+  h.run("audit", { kind: "accept", confirmed: true });
+  assert.ok(!maySee(h.r, "legal"));
+  assert.ok(!maySee(h.r, "d5"));
+  assert.throws(() => h.run("legal", { kind: "accept", confirmed: true }));
+});
+test("Отклонение перенаправления после принятия не запускает повторное распределение", () => {
+  const h = assigned();
+  h.run("audit", { kind: "transfer", to: "desk", reason: "Уточнить" });
+  h.run("desk", { kind: "declineTransfer", reason: "Иной профиль" });
+  assert.equal(h.f.redistributionCount, undefined);
   assert.equal(h.f.owner, "audit");
+  assert.equal(h.f.executor, "audit-0");
+  assert.ok(!maySee(h.r, "d2"));
 });
 test("Параллельное отписание, изменение, возврат и единственное подтверждённое назначение", () => {
   const h = fixture();
@@ -363,8 +377,7 @@ test("Передача без назначения исполнителя ран
   h.run("d1", { kind: "assign", targets: ["audit"] });
   h.run("d2", { kind: "assign", targets: ["desk"] });
   h.run("desk", { kind: "reject", reason: "Отказ" });
-  assert.equal(h.f.owner, "audit");
-  assert.equal(h.f.autoAccepted, true);
+  h.run("audit", { kind: "accept", confirmed: true });
   assert.throws(() => h.run("desk", { kind: "restore" }));
   const offer = { kind: "transfer", to: "desk", reason: "Уточнение" } as const;
   h.run("audit", offer);
@@ -373,7 +386,6 @@ test("Передача без назначения исполнителя ран
   h.run("audit", offer);
   h.run("desk", { kind: "accept", confirmed: true });
   assert.deepEqual(recipients(h.f), ["d2", "desk"]);
-  assert.equal(h.f.autoAccepted, undefined);
   assert.throws(() => h.run("audit", { kind: "appoint", to: "audit" }));
   h.run("desk", { kind: "appoint", to: "desk" });
   assert.throws(() => h.run("desk", { kind: "appoint", to: "desk-1" }));
@@ -389,4 +401,21 @@ test("КВГА — дополнительный запрос с отзывом �
   h.respond("audit", "approve-response");
   h.respond("d1", "sign-response");
   assert.ok(h.r.responseSigned);
+});
+
+test("Старый автоматически принятый запрос без исполнителя можно отклонить, назначенный исполнитель сохраняется", () => {
+  const h = fixture();
+  h.f.autoAccepted = true;
+  h.f.owner = "audit";
+  syncAuthorityRequests(h.state);
+  assert.equal(h.f.owner, undefined);
+  assert.ok(recipients(h.f).includes("audit"));
+  assert.equal(h.f.events.at(-1)?.actor, "Система");
+  h.run("audit", { kind: "reject", reason: "Не относится к компетенции" });
+  assert.deepEqual(recipients(h.f), deputies);
+  const active = assigned();
+  active.f.autoAccepted = true;
+  syncAuthorityRequests(active.state);
+  assert.equal(active.f.owner, "audit");
+  assert.equal(active.f.executor, "audit-0");
 });
