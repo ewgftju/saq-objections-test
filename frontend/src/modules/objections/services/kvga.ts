@@ -25,6 +25,7 @@ export type Distribution = {
   declined: Record<string, string>;
   returns: Record<string, string>;
   owner?: string;
+  autoAccepted?: boolean;
   executor?: string;
   transfer?: { unit: string; reason: string };
   revision?: number;
@@ -74,13 +75,19 @@ export function recipients(f: Distribution): string[] {
 export const lastDeputyNotice =
   "Отклонение запроса недоступно, поскольку остальные заместители председателя КВГА отказались от его рассмотрения.";
 
-// Считаем зампредов и руководителей отдельно, по всем назначениям одного запроса.
+// Учитываем руководителей всех назначенных управлений независимо от куратора.
+export function activeHeads(f: Distribution) {
+  return new Set(
+    f.deputies.flatMap((id) => (f.declined[id] ? [] : f.assignments[id] || [])),
+  );
+}
+
 export function isLastReviewer(f: Distribution, actor: string) {
   if (f.owner) return false;
   const active = f.deputies.filter((id) => !f.declined[id]);
   if (f.deputies.includes(actor))
     return active.length === 1 && active[0] === actor;
-  const heads = new Set(active.flatMap((id) => f.assignments[id] || []));
+  const heads = activeHeads(f);
   return heads.size === 1 && heads.has(actor);
 }
 export function maySee(r: CaseRequest, actor: string) {
@@ -480,6 +487,7 @@ export function distribute(
   const validExecutor =
     cmd.to === actor || staffOf(actor).some((s) => s.id === cmd.to);
   let text: string;
+  let automaticEvent: string | undefined;
   const reviewing = !!(r.responded || r.responsePrepared || r.responseApproved);
   if (r.kvga && reviewing && !["return", "recall"].includes(cmd.kind))
     throw Error("Сначала верните ответ на доработку или отзовите его.");
@@ -539,6 +547,7 @@ export function distribute(
       break;
     }
     case "reject": {
+      const previousHeads = activeHeads(f);
       ensure(!current && !f.declined[actor] && !f.returns[actor]);
       if (isLastReviewer(f, actor))
         throw Error(
@@ -561,6 +570,28 @@ export function distribute(
         f.returns[actor] = requireReason();
         text = "Возврат из управления «" + head.short + "». " + reason;
         notify([head.deputy], text);
+      }
+
+      // Единственный первоначальный адресат подтверждает принятие сам.
+      // После отказов переход к одному оставшемуся выполняется атомарно.
+      const remaining = activeHeads(f);
+      if (previousHeads.size > 1 && remaining.size === 1) {
+        const last = unitById([...remaining][0]);
+        ensure(last);
+        f.owner = last.id;
+        f.autoAccepted = true;
+        f.assignments = {};
+        automaticEvent =
+          "После отклонения запроса остальными получателями система автоматически закрепила его за управлением «" +
+          last.short +
+          "».";
+        notify(
+          [last.id],
+          "Запрос № " +
+            (r.requestNumber || r.id) +
+            " автоматически принят вашим управлением в работу. Назначьте исполнителя или перенаправьте запрос в другое управление.",
+        );
+        notify([last.deputy], automaticEvent);
       }
       break;
     }
@@ -620,6 +651,7 @@ export function distribute(
         clearAnswer(c, r);
       } else ensure(f.assignments[head.deputy]?.includes(actor));
       f.owner = actor;
+      delete f.autoAccepted;
       delete f.executor;
       f.assignments = {};
       text = "Запрос принят в работу. " + head.name + ".";
@@ -707,5 +739,19 @@ export function distribute(
     title: r.dvga ? "Распределение запроса ДВГА" : "Распределение запроса КВГА",
     text: time + " · " + (r.requestNumber || r.id) + " · " + text,
   });
+  if (automaticEvent) {
+    f.events.push({
+      date: next.date,
+      time,
+      actor: "Система",
+      text: automaticEvent,
+    });
+    c.history.push({
+      date: next.date,
+      actor: "Система",
+      title: "Автоматическое принятие запроса КВГА",
+      text: time + " · " + (r.requestNumber || r.id) + " · " + automaticEvent,
+    });
+  }
   return next;
 }

@@ -15,6 +15,7 @@ import {
   staffLabel,
 } from "../services/authorityDirectory";
 import {
+  activeHeads,
   distribution,
   isLastReviewer,
   lastDeputyNotice,
@@ -142,6 +143,7 @@ export default function AuthorityPanel({
   const selected = f.assignments[actor] || [];
   const declined = !owner && !!(f.declined[actor] || f.returns[actor]);
   const last = isLastReviewer(f, actor);
+  const finalPair = !owner && !deputy && activeHeads(f).size === 2;
   const rejectionNotice = deputy
     ? lastDeputyNotice
     : "Отклонение недоступно. Ваше управление — единственный получатель запроса. Примите запрос в работу. При необходимости вы сможете передать его другому управлению.";
@@ -267,7 +269,7 @@ export default function AuthorityPanel({
     ) : (
       <>
         {button("accept", true)}
-        {button("reject", false, last)}
+        {!last && button("reject")}
       </>
     )
   ) : incoming ? (
@@ -388,6 +390,13 @@ export default function AuthorityPanel({
             <p>
               До решения принимающей стороны можно сохранить черновик.
               Направление ответа временно недоступно.
+            </p>
+          )}
+          {f.autoAccepted && !pending && !signed && !f.executor && (
+            <p>
+              {mine
+                ? "Запрос автоматически принят в работу вашим управлением после отказа остальных получателей."
+                : "Запрос автоматически закреплён за последним оставшимся управлением."}
             </p>
           )}
           {!pending && !signed && !f.executor && owner && (
@@ -740,7 +749,13 @@ export default function AuthorityPanel({
               <p>Отменить передачу в управление «{pending?.name}»?</p>
             )}
             {kind === "reject" &&
-              (last ? (
+              (finalPair ? (
+                <Notice tone="amber">
+                  После отклонения запроса система автоматически закрепит его за
+                  оставшимся управлением. Отозвать отклонение после этого
+                  нельзя.
+                </Notice>
+              ) : last ? (
                 <Notice tone="amber">{rejectionNotice}</Notice>
               ) : (
                 <p>
