@@ -1,3 +1,5 @@
+import { formatDate } from "../../../utils/dateFormat";
+import { requestNumber } from "./requestNumbering";
 import { distributionLabel } from "./kvgaHistory";
 import type {
   Action,
@@ -15,6 +17,8 @@ import {
   unitById,
   staffOf,
   staffLabel,
+  historyPerson,
+  letterPerson,
   person,
 } from "./authorityDirectory";
 
@@ -28,6 +32,7 @@ export type DistributionEvent = {
 };
 export type Distribution = {
   directoryVersion?: number;
+  notifiedTasks?: string[];
   direct?: string;
   sourceUnit?: string;
   deputies: string[];
@@ -111,7 +116,7 @@ export function authorityView(c: ObjectionCase, actor: string) {
   const requests = c.requests
     .filter((r) => isRequestForAuthority(r, role) && maySee(r, actor))
     .map((r) =>
-      r.kvga && r.kvga.executor !== actor
+      distribution(r) && distribution(r)?.executor !== actor
         ? { ...r, responseDraft: undefined }
         : r,
     );
@@ -131,7 +136,8 @@ export function responseTask(
   if (r.responseApproved)
     return {
       action: "sign-response",
-      actor: r.dvga ? dvgaHead : f.review?.signer || unitById(f.owner)!.deputy,
+      actor:
+        f.review?.signer || (r.dvga ? dvgaHead : unitById(f.owner)!.deputy),
       label: "Подписать ответ",
     };
   if (r.responded || r.responsePrepared)
@@ -144,7 +150,7 @@ export function responseTask(
     action:
       r.template === "other" ? "subject-response" : "fill-request-response",
     actor: f.executor,
-    label: "Заполнить ответ",
+    label: f.revisionReason ? "Доработать ответ" : "Заполнить ответ",
   };
 }
 export function checkResponse(
@@ -174,6 +180,7 @@ function inform(
   actors: string[],
   text: string,
   key?: string,
+  task = false,
 ) {
   for (const actor of new Set(actors)) {
     const id = key
@@ -189,7 +196,16 @@ function inform(
       recipient: staffLabel(actor),
       date: state.date,
       read: false,
-      text: c.id + " · " + text,
+      authorityInfo: !task,
+      text:
+        "Обращение № " +
+        (c.appealNumber || c.id) +
+        " · Запрос № " +
+        (requestNumber(c, r) || r.id) +
+        " · Исполнить до " +
+        formatDate(addWorkdays(r.sent!, 2)) +
+        ". " +
+        text,
     });
   }
 }
@@ -232,6 +248,150 @@ function updateDirectory(state: DemoState, c: ObjectionCase, r: CaseRequest) {
   if (!f.deputies.some((d) => !f.declined[d])) f.declined = {};
 }
 
+// Поручения определяются текущим назначением. Прочтение уведомления не изменяет их.
+export function requestTasks(r: CaseRequest) {
+  const f = distribution(r);
+  const tasks: {
+    actor: string;
+    label: string;
+    key: string;
+    message: string;
+  }[] = [];
+  if (
+    !f ||
+    r.cancelled ||
+    !r.sent ||
+    r.responseSigned ||
+    (r.template === "other" && r.responded)
+  )
+    return tasks;
+  function add(actor: string, label: string, message = label + ".") {
+    tasks.push({
+      actor,
+      label,
+      key: JSON.stringify([actor, label, f?.redistributionCount || 0]),
+      message,
+    });
+  }
+  if (!f.owner) {
+    for (const deputy of f.deputies) {
+      if (f.declined[deputy]) continue;
+      const heads = f.assignments[deputy];
+      // Пустой список после отказа управления не создаёт нового поручения заместителю.
+      if (!heads) {
+        const repeat = f.redistributionCount;
+        const name = f.sourceUnit && unitById(f.sourceUnit)?.short;
+        add(
+          deputy,
+          repeat ? "Повторно распределить запрос" : "Распределить запрос",
+          repeat
+            ? distributionLabel(repeat + 1) +
+                ". Все назначенные руководители отклонили запрос. Просим повторно распределить запрос. Причины указаны в разделе «Вся история»."
+            : name
+              ? "Распределите запрос по направлению «" + name + "»."
+              : "Распределите запрос между управлениями.",
+        );
+      }
+      for (const head of heads || [])
+        add(
+          head,
+          "Рассмотреть запрос",
+          "Определите, относится ли запрос к компетенции вашего управления.",
+        );
+    }
+  } else if (f.transfer) {
+    add(
+      f.transfer.unit,
+      "Рассмотреть перенаправление",
+      "Подтвердите или отклоните передачу из управления «" +
+        unitById(f.owner)?.short +
+        "». Основание — " +
+        f.transfer.reason,
+    );
+  } else if (!f.executor) add(f.owner, "Назначить исполнителя");
+  else {
+    const t = responseTask(r);
+    if (t)
+      add(
+        t.actor,
+        t.label === "Заполнить ответ" ? "Подготовить ответ" : t.label,
+        f.revisionReason
+          ? "Доработайте ответ. " + f.revisionReason
+          : t.label + ".",
+      );
+  }
+  return tasks;
+}
+
+export function assignmentsFor(cases: ObjectionCase[], actor: string) {
+  return cases
+    .flatMap((c) =>
+      c.requests.flatMap((r) =>
+        requestTasks(r)
+          .filter((t) => t.actor === actor)
+          .map((t) => ({
+            caseId: c.id,
+            appeal: c.appealNumber || c.id,
+            requestId: r.id,
+            number: requestNumber(c, r) || r.id,
+            due: addWorkdays(r.sent!, 2),
+            label: t.label,
+            requestType:
+              r.template === "other"
+                ? "Запрос в кабинет SAQ"
+                : "Запрос по оспариваемым пунктам",
+            reason: distribution(r)?.transfer
+              ? undefined
+              : distribution(r)?.revisionReason,
+          })),
+      ),
+    )
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
+
+function syncTasks(
+  state: DemoState,
+  c: ObjectionCase,
+  r: CaseRequest,
+  flow: Distribution,
+) {
+  const tasks = requestTasks(r);
+  for (const task of tasks) {
+    if (!flow.notifiedTasks?.includes(task.key))
+      inform(state, c, r, [task.actor], task.message, undefined, true);
+  }
+  flow.notifiedTasks = tasks.map((t) => t.key);
+  const due = addWorkdays(r.sent!, 2);
+  if (state.date <= due) return;
+  if (!r.overdueSince) {
+    r.overdueSince = state.date;
+    logAuthority(
+      r,
+      "Система",
+      state.date,
+      "Срок исполнения истёк. Контрольная дата — " + formatDate(due) + ".",
+    );
+  }
+  // Контроль сохраняют куратор и руководитель, включая период передачи или согласования.
+  const responsible = flow.owner
+    ? [
+        unitById(flow.owner)?.deputy,
+        flow.owner,
+        flow.executor,
+        flow.transfer?.unit,
+        responseTask(r)?.actor,
+      ]
+    : tasks.map((t) => t.actor);
+  inform(
+    state,
+    c,
+    r,
+    responsible.filter((id): id is string => !!id),
+    "Срок предоставления ответа истёк. Ответ не направлен.",
+    "overdue",
+  );
+}
+
 export function syncAuthorityRequests(state: DemoState) {
   for (const c of state.cases)
     for (const r of c.requests) {
@@ -256,14 +416,12 @@ export function syncAuthorityRequests(state: DemoState) {
           flow.owner = dvgaHead;
           // Ранее заполненные ответы остаются у руководителя на согласовании.
           if (r.responded || r.responsePrepared) flow.executor = dvgaHead;
-          else
-            inform(
-              state,
-              c,
-              r,
-              [dvgaHead],
-              "Поступил запрос. Назначьте исполнителя.",
-            );
+          logAuthority(
+            r,
+            "Система",
+            state.date,
+            "Запрос поступил. Получатель — " + historyPerson(dvgaHead) + ".",
+          );
         } else {
           const sourceId =
             c.document.sourceReportId || c.subjectAppeal?.draft.sourceCaseId;
@@ -277,15 +435,6 @@ export function syncAuthorityRequests(state: DemoState) {
             flow.sourceUnit = unit.id;
           }
           flow.deputies = unit ? [unit.deputy] : [...deputies];
-          inform(
-            state,
-            c,
-            r,
-            flow.deputies,
-            unit
-              ? "Поступил запрос по направлению «" + unit.short + "»."
-              : "Поступил запрос для распределения.",
-          );
         }
       } else if (r.kvga) {
         updateDirectory(state, c, r);
@@ -304,7 +453,7 @@ export function syncAuthorityRequests(state: DemoState) {
             f.assignments = { [unit.deputy]: [unit.id] };
             delete f.owner;
             delete f.autoAccepted;
-            logKvga(
+            logAuthority(
               r,
               "Система",
               state.date,
@@ -313,44 +462,7 @@ export function syncAuthorityRequests(state: DemoState) {
           }
         }
       }
-      const flow = distribution(r)!;
-      const task = responseTask(r);
-      if (task && !flow.transfer)
-        inform(
-          state,
-          c,
-          r,
-          [task.actor],
-          task.label + ".",
-          task.action +
-            "-" +
-            (flow.revision || 0) +
-            "-" +
-            (flow.review?.approved || 0),
-        );
-      if (state.date > addWorkdays(r.sent!, 2)) {
-        const active = dvga
-          ? [dvgaHead]
-          : flow.owner
-            ? [
-                unitById(flow.owner)!.deputy,
-                flow.owner,
-                ...(flow.transfer
-                  ? [flow.transfer.unit]
-                  : task
-                    ? [task.actor]
-                    : []),
-              ]
-            : recipients(flow);
-        inform(
-          state,
-          c,
-          r,
-          active,
-          "Срок предоставления ответа истёк. Ответ не направлен.",
-          "overdue",
-        );
-      }
+      syncTasks(state, c, r, distribution(r)!);
     }
 }
 // Смена ответственного до подписи возвращает уже заполненное приложение на проверку.
@@ -376,48 +488,68 @@ function reopenAnswer(c: ObjectionCase, r: CaseRequest, date: string) {
     c.status = "request_approved";
 }
 
-export function logKvga(
+export function logAuthority(
   r: CaseRequest,
   actor: string,
   date: string,
   text: string,
 ) {
-  if (!r.kvga) return;
-  r.kvga.events.push({
-    round: roundNumber(r.kvga),
+  const f = distribution(r);
+  if (!f) return;
+  f.events.push({
+    round: roundNumber(f),
     date,
     time: new Date().toLocaleTimeString("ru-RU"),
-    actor: actor === "Система" ? actor : staffLabel(actor),
+    actor: historyPerson(actor),
     text,
   });
-  r.kvga.revision = (r.kvga.revision || 0) + 1;
+  f.revision = (f.revision || 0) + 1;
 }
 
 export function routeResponse(r: CaseRequest, form: FormData, date: string) {
-  const f = r.kvga;
+  const f = distribution(r);
   if (!f?.owner || !f.executor) return;
-  const signer = String(form.get("kvSigner") ?? unitById(f.owner)?.deputy);
+  const letter = r.template === "other";
   const self = f.owner === f.executor;
+  if (letter && !form.get("kvSigner")) throw Error("Выберите подписанта");
+  const signer = String(
+    form.get("kvSigner") ?? (r.dvga ? dvgaHead : unitById(f.owner)?.deputy),
+  );
   const approvers = form.has("kvSigner")
     ? form.getAll("kvApprover").map(String)
-    : self
+    : self && !r.dvga
       ? []
       : [f.owner];
-  if (!deputies.includes(signer))
-    throw Error("Выберите заместителя председателя КВГА для подписания.");
+  if (r.dvga ? signer !== dvgaHead : !deputies.includes(signer))
+    throw Error("Выберите подписанта");
   if (
-    (!self && !approvers.length) ||
+    (!letter && !self && !approvers.length) ||
     new Set(approvers).size !== approvers.length ||
-    approvers.some((id) => !unitById(id) || id === f.executor)
+    approvers.some((id) =>
+      r.dvga
+        ? letter
+          ? !staffOf(dvgaHead).some((s) => s.id === id) || id === f.executor
+          : id !== dvgaHead
+        : !unitById(id) || id === f.executor,
+    )
   )
     throw Error(
-      "Проверьте список согласующих. Выберите руководителей управлений без повторов.",
+      "Проверьте список согласующих. Повторный выбор сотрудника недоступен.",
     );
+  if (letter) {
+    const text = String(form.get("responseText") || "");
+    if (!text.trim()) throw Error("Введите текст ответа");
+    r.responseLetter = {
+      text,
+      executor: letterPerson(f.executor),
+      signer: letterPerson(signer),
+    };
+  }
   f.review = { approvers, signer, approved: 0 };
   delete f.revisionReason;
   delete r.responseDraft;
   if (!approvers.length) r.responseApproved = date;
-  logKvga(
+  logAuthority(
     r,
     f.executor,
     date,
@@ -437,7 +569,8 @@ const responseFiles = [
   "subject-response-attachment",
 ];
 function clearAnswer(c: ObjectionCase, r: CaseRequest) {
-  const f = r.kvga!;
+  const f = distribution(r)!;
+  delete r.responseLetter;
   delete f.review;
   delete f.revisionReason;
   delete r.responseDraft;
@@ -451,7 +584,8 @@ function clearAnswer(c: ObjectionCase, r: CaseRequest) {
       d.requestId !== r.id ||
       !(
         responseFiles.includes(d.kind) ||
-        d.kind === "authority-response-appendix"
+        d.kind === "authority-response-appendix" ||
+        d.kind === "saq-response-letter"
       ),
   );
 }
@@ -460,7 +594,7 @@ function returnDraft(
   c: ObjectionCase,
   r: CaseRequest,
   date: string,
-  reason: string,
+  reason?: string,
 ) {
   const files = c.documents
     .filter(
@@ -469,10 +603,12 @@ function returnDraft(
     )
     .map((d) => ({ name: d.filename || d.name, dataUrl: d.dataUrl! }));
   reopenAnswer(c, r, date);
-  const values = r.responseDraft?.values || {};
+  const values = r.responseLetter
+    ? { responseText: r.responseLetter.text }
+    : r.responseDraft?.values || {};
   clearAnswer(c, r);
   r.responseDraft = { values, files, savedAt: date };
-  r.kvga!.revisionReason = reason;
+  distribution(r)!.revisionReason = reason;
 }
 
 export function distribute(
@@ -491,7 +627,7 @@ export function distribute(
     !r ||
     !f ||
     !isRequestForAuthority(r, r.dvga ? "dvga" : "kvga") ||
-    (r.dvga && cmd.kind !== "appoint" && cmd.kind !== "change") ||
+    (r.dvga && !["appoint", "change", "recall", "return"].includes(cmd.kind)) ||
     r.responseSigned ||
     !maySee(r, actor)
   )
@@ -524,19 +660,20 @@ export function distribute(
     case "return": {
       const recall = cmd.kind === "recall";
       ensure(
-        r.kvga &&
-          reviewing &&
+        reviewing &&
           !f.transfer &&
           f.executor &&
           (recall ? actor === f.executor : actor === responseTask(r)?.actor),
       );
       const oldTask = responseTask(r);
       text =
-        (recall ? "Ответ отозван. " : "Ответ возвращён на доработку. ") +
-        requireReason();
+        (recall
+          ? "Ответ отозван. Причина — "
+          : "Ответ возвращён на доработку. Причина — ") + requireReason();
       returnDraft(c, r, next.date, text);
-      if (recall && oldTask) notify([oldTask.actor], text);
-      notify([f.executor], text);
+      if (recall && oldTask)
+        notify([oldTask.actor], "Поручение закрыто. " + text);
+
       break;
     }
     case "appoint":
@@ -548,7 +685,6 @@ export function distribute(
           cmd.to,
       );
       f.executor = cmd.to;
-      if (r.dvga) f.revision = 1;
       text = "Назначен исполнитель — " + person(cmd.to) + ".";
       break;
     case "assign": {
@@ -567,8 +703,8 @@ export function distribute(
       f.assignments[actor] = [...new Set(cmd.targets)];
       for (const id of cmd.targets) delete f.returns[id];
       notify(
-        cmd.targets.filter((id) => !old.includes(id)),
-        "Определите, относится ли запрос к компетенции вашего управления.",
+        old.filter((id) => !cmd.targets!.includes(id)),
+        "Распределение изменено. Поручение снято.",
       );
       text =
         "Назначено · " + cmd.targets.map((id) => unitById(id)!.name).join(", ");
@@ -580,6 +716,10 @@ export function distribute(
         if (isLastReviewer(f, actor)) throw Error(lastDeputyNotice);
         ensure(!f.direct);
         f.declined[actor] = requireReason();
+        notify(
+          f.assignments[actor] || [],
+          "Поручение снято. Заместитель председателя отклонил запрос.",
+        );
         delete f.assignments[actor];
         text = "Запрос отклонён. " + reason;
       } else {
@@ -603,13 +743,6 @@ export function distribute(
           f.declined = {};
           delete f.direct;
           delete f.sourceUnit;
-          notify(
-            f.deputies,
-            distributionLabel(roundNumber(f)) +
-              " · Запрос № " +
-              (r.requestNumber || r.id) +
-              ". Все назначенные руководители управлений отклонили запрос. Распределите его повторно. Причины указаны в разделе «Вся история».",
-          );
           text +=
             " Запрос возвращён всем заместителям председателя КВГА на повторное распределение.";
         }
@@ -630,12 +763,16 @@ export function distribute(
           cmd.to !== actor,
       );
       text = "Запрос перенаправлен. " + person(cmd.to) + ". " + requireReason();
+      notify(
+        Object.values(f.assignments).flat(),
+        "Поручение снято. Запрос передан другому заместителю председателя.",
+      );
       f.returns = {};
       f.direct = cmd.to;
       f.deputies = [cmd.to];
       f.assignments = {};
       delete f.sourceUnit;
-      notify([cmd.to], text);
+
       break;
     case "accept": {
       ensure(head && cmd.confirmed && !cmd.to);
@@ -654,7 +791,15 @@ export function distribute(
         );
         delete f.transfer;
         clearAnswer(c, r);
-      } else ensure(f.assignments[head.deputy]?.includes(actor));
+      } else {
+        ensure(f.assignments[head.deputy]?.includes(actor));
+        notify(
+          recipients(f).filter((id) => id !== actor && id !== head.deputy),
+          "Запрос принят в работу. Ответственное управление — " +
+            head.short +
+            ". Поручение закрыто.",
+        );
+      }
       f.owner = actor;
       delete f.autoAccepted;
       delete f.executor;
@@ -680,14 +825,14 @@ export function distribute(
         person(cmd.to) +
         ". " +
         requireReason();
-      notify([f.executor], text);
-      if (r.dvga && r.responsePrepared) {
-        delete r.responsePrepared;
-        delete r.responseApproved;
-      }
+      notify([f.executor], "Поручение снято. " + text);
       if (r.kvga) clearAnswer(c, r);
-      else reopenAnswer(c, r, next.date);
-      if (r.dvga) f.revision = (f.revision || 0) + 1;
+      else if (reviewing) {
+        const reviewer = responseTask(r)?.actor;
+        if (reviewer && reviewer !== f.executor)
+          notify([reviewer], "Поручение закрыто. Исполнитель изменён.");
+        returnDraft(c, r, next.date);
+      }
       f.executor = cmd.to;
       break;
     case "transfer":
@@ -701,14 +846,10 @@ export function distribute(
       if (f.executor)
         notify(
           [f.executor],
-          "Запрошено перенаправление. До принятия решения доступно сохранение черновика.",
+          "Запрошено перенаправление. Направление ответа временно заблокировано. Черновик можно сохранить.",
         );
       f.transfer = { unit: dest.id, reason: requireReason() };
       text = "Предложена передача в управление «" + dest.short + "». " + reason;
-      notify(
-        [dest.id],
-        "Запрос на передачу из управления «" + current.short + "». " + reason,
-      );
       break;
     case "declineTransfer":
     case "cancel": {
@@ -720,7 +861,10 @@ export function distribute(
         : "Перенаправление отклонено. " + requireReason();
       notify(
         [
-          cancel ? f.transfer.unit : current.id,
+          current.id,
+          ...(cancel ? [f.transfer.unit] : []),
+          current.deputy,
+          unitById(f.transfer.unit)!.deputy,
           ...(f.executor ? [f.executor] : []),
         ],
         text,
@@ -731,7 +875,7 @@ export function distribute(
     default:
       throw Error("Неизвестное действие");
   }
-  if (r.kvga) f.revision = (f.revision || 0) + 1;
+  f.revision = (f.revision || 0) + 1;
   const time = new Date().toLocaleTimeString("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
@@ -741,7 +885,7 @@ export function distribute(
   f.events.push({
     ...timestamp,
     round,
-    actor: staffLabel(actor),
+    actor: historyPerson(actor),
     text: cmd.kind === "reject" ? "Запрос отклонён" : text,
     rejectionReason: cmd.kind === "reject" ? reason : undefined,
   });
@@ -759,5 +903,6 @@ export function distribute(
     title: r.dvga ? "Распределение запроса ДВГА" : "Распределение запроса КВГА",
     text: time + " · " + (r.requestNumber || r.id) + " · " + text,
   });
+  syncTasks(next, c, r, f);
   return next;
 }

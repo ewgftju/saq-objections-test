@@ -177,7 +177,14 @@ export function useObjectionsModel() {
   const [toast, setToast] = useState("");
   const [role, setRole] = useState<Role>(() => {
     const url = new URL(window.location.href);
-    if (url.pathname==="/cases" && url.searchParams.get("cabinet")==="kvga") return "kvga";
+    const cabinet = url.searchParams.get("cabinet");
+    if (url.pathname === "/cases" && (cabinet === "kvga" || cabinet === "dvga")) return cabinet;
+    if (url.pathname === "/assignments") {
+      try {
+        const previousRole = localStorage.getItem("saq.objections.demo-role.v1");
+        if (previousRole === "dvga" || previousRole === "kvga") return previousRole;
+      } catch { /* Локальное хранилище недоступно. */ }
+    }
     if (url.searchParams.get("demoUser") === "saq-demo-superuser") {
       url.searchParams.delete("demoUser");
       window.history.replaceState(window.history.state, "", url);
@@ -189,7 +196,9 @@ export function useObjectionsModel() {
     try { localStorage.setItem("saq.objections.demo-role.v1", role); } catch { /* In-memory demo remains usable. */ }
   }, [role]);
   const [route, setRoute] = useState<Route>(() =>
-    routeFromPath(window.location.pathname + window.location.search),
+    window.location.pathname === "/assignments" && role !== "kvga" && role !== "dvga"
+      ? { page: "registry" }
+      : routeFromPath(window.location.pathname + window.location.search),
   );
   const [loaded] = useState(() => {
     try {

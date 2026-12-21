@@ -58,6 +58,11 @@ function fixture(direct = false) {
       const form = new FormData();
       form.set("requestId", request().id);
       form.set("kvgaActor", actor);
+      if(action==="subject-response"){
+        form.set("responseText","Ответ на дополнительный запрос");
+        form.set("kvSigner","d1");
+        form.set("kvApprover","audit");
+      }
       if (route) {
         form.set("kvSigner", route.signer);
         route.approvers.forEach((id) => form.append("kvApprover", id));

@@ -103,7 +103,7 @@ export default function SaqSidebar({
                 {!!item.badge && (
                   <span
                     className="saq-nav-badge"
-                    aria-label={`Непрочитанные уведомления: ${item.badge}`}
+                    aria-label={item.page === "assignments" ? `Поручения: ${item.badge}` : `Непрочитанные уведомления: ${item.badge}`}
                   >
                     {item.badge}
                   </span>

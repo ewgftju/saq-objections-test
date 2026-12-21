@@ -8,6 +8,7 @@ import { formatDate } from "../../../utils/dateFormat";
 export default function NotificationsPage({
   notifications,
   onOpenCase,
+  canOpenRequest,
   role,
   activeCommissionMemberId,
   date,
@@ -16,7 +17,8 @@ export default function NotificationsPage({
   onOpenRecommendations,
 }: {
   notifications: CaseNotification[];
-  onOpenCase: (caseId: string) => void;
+  onOpenCase: (caseId: string, requestId?:string) => void;
+  canOpenRequest?: (caseId:string, requestId?:string)=>boolean;
   role: Role;
   activeCommissionMemberId: string;
   date: string;
@@ -50,7 +52,7 @@ export default function NotificationsPage({
       <PageHeading
         title="Уведомления"
         subtitle={
-          role === "kvga" ? "Запросы, назначения и сроки исполнения в КВГА" : role === "commission"
+          role === "kvga" || role==="dvga" ? "Запросы, назначения и сроки исполнения в " + (role==="kvga"?"КВГА":"ДВГА") : role === "commission"
             ? "Опросы о присутствии и доступ к материалам заседаний"
             : "Автоматические сообщения объектам аудита и заявителям"
         }
@@ -126,9 +128,10 @@ export default function NotificationsPage({
                             notification.kind === "request-response" ||
                             notification.kind === "final-response"
                           }
-                          onClick={() => onOpenCase(notification.caseId)}
+                          disabled={canOpenRequest?.(notification.caseId,notification.kvgaRequestId)===false}
+                          onClick={() => onOpenCase(notification.caseId,notification.kvgaRequestId)}
                         >
-                          {notification.kind === "final-response"
+                          {canOpenRequest?.(notification.caseId,notification.kvgaRequestId)===false ? "Доступ закрыт" : notification.kind === "final-response"
                             ? "Перейти к обращению"
                             : notification.kind === "request-response"
                               ? "Открыть обращение"

@@ -87,7 +87,40 @@ export const unassignedUnits = [
   },
 ];
 export const dvgaHead = "dvga";
-const dvgaStaff = ["Сейтов А. К.", "Иманова Д. С.", "Ким М. В."];
+// Тестовые сотрудники территориального кабинета.
+const dvgaProfiles = [
+  { fullName: "Сейтов Арман Канатович", position: "Главный специалист" },
+  { fullName: "Иманова Дина Сериковна", position: "Главный специалист" },
+  { fullName: "Ким Марат Викторович", position: "Ведущий специалист" },
+];
+const dvgaManager = {
+  fullName: "Алиев Тимур Серикович",
+  position: "Руководитель ДВГА",
+};
+const dvgaStaff = dvgaProfiles.map((p) => p.fullName);
+export function letterPerson(
+  id: string,
+): import("../../../types").LetterPerson {
+  if (id === dvgaHead) return { ...dvgaManager };
+  if (id.startsWith("dvga-")) {
+    const profile = dvgaProfiles[Number(id.slice(5))];
+    if (profile) return { ...profile };
+  }
+  const info = kvgaPrintPerson(id);
+  if (!info) throw Error("Сотрудник не найден в справочнике.");
+  return { fullName: info.fullName, position: info.position.ru };
+}
+export function historyPerson(id: string) {
+  if (id === "Система") return id;
+  const { fullName, position } = letterPerson(id);
+  const unit = unitById(id.split("-")[0]);
+  const department = unit?.name || (id.startsWith("dvga") ? "ДВГА" : "КВГА");
+  return [
+    fullName,
+    position,
+    ...(position.endsWith(department) ? [] : [department]),
+  ].join(" · ");
+}
 export const unitById = (id?: string) => units.find((u) => u.id === id);
 export const staffOf = (id: string) => {
   const names =
@@ -122,7 +155,7 @@ export function kvgaPrintPerson(id?: string) {
 export type KvgaPrintPerson = NonNullable<ReturnType<typeof kvgaPrintPerson>>;
 export function person(id?: string) {
   if (!id) return "Не назначен";
-  if (id === dvgaHead) return "Руководитель ДВГА";
+  if (id === dvgaHead) return dvgaManager.fullName;
   if (deputies.includes(id)) return deputyNames[id];
   return (
     unitById(id)?.head ||
@@ -131,7 +164,7 @@ export function person(id?: string) {
   );
 }
 export function staffLabel(id: string) {
-  if (id === dvgaHead) return person(id);
+  if (id === dvgaHead) return "Руководитель ДВГА · " + person(id);
   if (id.startsWith("dvga-")) return "Исполнитель ДВГА · " + person(id);
   if (deputies.includes(id)) return "Зампред · " + person(id);
   const unit = unitById(id.split("-")[0]);

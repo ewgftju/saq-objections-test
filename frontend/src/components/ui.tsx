@@ -102,6 +102,7 @@ export function Icon({ name }: { name: string }) {
         <path d="M5 7h14v14H5zM8 3v6M16 3v6M5 12h14M9 16h2M14 16h2" />
       </>
     ),
+    assignments: (<><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="white"/><path d="m8 13 3 3 5-6"/></>),
     notifications: (
       <>
         <path d="M6 18h12M8 18v-7a4 4 0 0 1 8 0v7M10 21h4" />

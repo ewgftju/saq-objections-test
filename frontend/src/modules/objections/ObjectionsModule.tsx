@@ -1,7 +1,7 @@
-import { unitById } from "./services/authorityDirectory";
+import AuthorityAssignments from "./pages/AuthorityAssignments";
 import { draftAttachments } from "./components/KvgaReview";
 import AuthorityPanel, { AuthorityStaff, KvgaDirectory } from "./components/KvgaPanel";
-import { distribute, checkResponse, authorityView, maySee, distribution } from "./services/kvga";
+import { assignmentsFor, logAuthority, distribute, checkResponse, authorityView, maySee, distribution } from "./services/kvga";
 import { addKvgaExamples } from "./services/kvgaExamples";
 import { useState } from "react";
 import AppShell, { canViewBusinessProcesses } from "../../components/AppShell";
@@ -339,12 +339,13 @@ export default function ObjectionsModule() {
   const notified = (n: DemoState["notifications"][number]) => {
     if (!n.kvgaActor) return authority ? n.recipientRole === authority && !!n.kind : true;
     if (n.recipientRole !== authority || n.kvgaActor !== actor) return false;
-    if (authority !== "kvga" || !unitById(actor)) return true;
-    return cabinetCases.find(item => item.id === n.caseId)?.requests.some(
+    return !!n.authorityInfo || cabinetCases.find(item => item.id === n.caseId)?.requests.some(
       request => !n.kvgaRequestId || request.id === n.kvgaRequestId,
-    ) ?? false;
+    ) === true;
   };
   const notifications=model.state.notifications.filter(notified);
+  const assignments=authority ? assignmentsFor(cabinetCases,actor) : [];
+  const canOpenRequest=(id:string,requestId?:string)=>!authority||!requestId||!!cabinetCases.find(item=>item.id===id)?.requests.some(r=>r.id===requestId);
   const activeCommissionMember =
     COMMISSION_ATTENDANCE_MEMBERS.find(
       (member) => member.id === model.state.activeCommissionMemberId,
@@ -391,6 +392,14 @@ export default function ObjectionsModule() {
       model.commit(next, "");
     }
     model.navigate({ page: "detail", caseId: c.id, tab: initialTab || (isSubjectRole(model.role) && isApplicantCase(c, model.role) ? "overview" : "review"), requestId, registryTab: isSubjectRole(model.role) ? (requestId ? "requests" : "appeals") : undefined });
+  };
+  const openAssignment=(caseId:string,requestId?:string)=>{
+    const target=cabinetCases.find(item=>item.id===caseId);
+    if(!target || !canOpenRequest(caseId,requestId)) {
+      model.setToast("Поручение закрыто. Доступ к запросу прекращён.");
+      return;
+    }
+    openCase(target,authority ? "review" : undefined,requestId);
   };
   const openNotifications = () => {
     if (model.state.notifications.some((notification) => !notification.read)) {
@@ -1190,8 +1199,8 @@ export default function ObjectionsModule() {
       !files.length
     )
       throw new Error("Вложите хотя бы один полученный файл");
-    const previousFiles=authority==="kvga" ? draftAttachments(form,c.requests.find(r=>r.id===selectedRequestId)?.responseDraft?.files):[];
-    if (action === "subject-response" && !files.length && !previousFiles.length)
+    const previousFiles=authority ? draftAttachments(form,c.requests.find(r=>r.id===selectedRequestId)?.responseDraft?.files):[];
+    if (action === "subject-response" && !authority && !files.length && !previousFiles.length)
       throw new Error("Вложите хотя бы один файл ответа");
     if (action === "hearing-after-decision-project" && !files.length)
       throw new Error("Вложите протокол заслушивания");
@@ -1349,7 +1358,7 @@ export default function ObjectionsModule() {
               : action === "fill-request-response"
                 ? "Подтверждающий документ ДВГА/КВГА"
                 : action === "subject-response"
-                  ? "Ответ Объекта на запрос"
+                  ? authority ? "Приложение к ответу на запрос в SAQ" : "Ответ Объекта на запрос"
                   : action === "send-recommendations"
                     ? "Вложение к рекомендации"
                     : action === "hearing-after-decision-project"
@@ -1384,7 +1393,7 @@ export default function ObjectionsModule() {
             : action === "fill-request-response"
               ? "Вложены документы ДВГА/КВГА"
               : action === "subject-response"
-                ? "Вложен ответ Объекта"
+                ? authority ? "Добавлены приложения к ответу на запрос в SAQ" : "Вложен ответ Объекта"
                 : action === "send-recommendations"
                   ? "Вложен файл к рекомендации"
                   : action === "hearing-after-decision-project"
@@ -1402,7 +1411,7 @@ export default function ObjectionsModule() {
         text: attached.map(({ file }) => file.name).join(", "),
       });
     }
-    if(authority==="kvga" && selectedRequestId) {
+    if(authority && selectedRequestId && (action==="subject-response" || action==="fill-request-response")) {
       const prepared=updated.requests.find(r=>r.id===selectedRequestId);
       await model.commitAuthority(next,prepared?.responseApproved?"Ответ направлен на подписание":"Ответ направлен на согласование");
       return;
@@ -2088,11 +2097,11 @@ export default function ObjectionsModule() {
     const target = next.cases.find(item => item.id === caseId);
     if (!target) throw new Error("Обращение не найдено");
     const selected=dialog?.type==="action"?dialog.requestId:undefined;
-    const request = target.requests.find(item => (!authority || item.id===selected) && !item.cancelled && (authority==="kvga"||item.template!=="other") && !item.responded && item.sent && /ДВГА|КВГА/.test(item.recipient) && (model.role === "demo-superuser" || (model.role === "dvga" || model.role === "kvga") && item.recipient.includes(model.role === "kvga" ? "КВГА" : "ДВГА")));
+    const request = target.requests.find(item => (!authority || item.id===selected) && !item.cancelled && (authority||item.template!=="other") && !item.responded && item.sent && /ДВГА|КВГА/.test(item.recipient) && (model.role === "demo-superuser" || (model.role === "dvga" || model.role === "kvga") && item.recipient.includes(model.role === "kvga" ? "КВГА" : "ДВГА")));
     if (!request) throw new Error("Нет доступного запроса для сохранения черновика");
     if(authority) checkResponse(request,actor,request.template==="other"?"subject-response":"fill-request-response",true);
     const files=draftAttachments(form,request.responseDraft?.files);
-    if(request.kvga) for(const file of form.getAll(request.template==="other"?"subjectResponseFiles":"responseFiles")){
+    if(distribution(request)) for(const file of form.getAll(request.template==="other"?"subjectResponseFiles":"responseFiles")){
       if(!(file instanceof File)||!file.name) continue;
       if(file.size>2*1024*1024 || !/\.(pdf|png|jpe?g|docx?|xlsx?|txt)$/i.test(file.name)) throw Error("Проверьте формат и размер файла «"+file.name+"». Допускается до 2 МБ.");
       const dataUrl=await new Promise<string>((resolve,reject)=>{
@@ -2104,6 +2113,13 @@ export default function ObjectionsModule() {
       files.push({name:file.name,dataUrl});
     }
     request.responseDraft = { files,values: Object.fromEntries([...form.entries()].filter(([name, value]) => typeof value === "string" && /^authority(Finding|Response)/u.test(name)).map(([name,value]) => [name,String(value)])), savedAt: next.date };
+    if(request.template==="other") {
+      const values=request.responseDraft.values;
+      values.responseText=String(form.get("responseText")||"");
+      values.kvSigner=String(form.get("kvSigner")||"");
+      values.approvers=form.getAll("kvApprover").join(",");
+    }
+    if(request.dvga) logAuthority(request,actor,next.date,"Сохранён черновик ответа. Приложений — "+files.length+".");
     await model.commitAuthority(next, "Черновик ответа сохранён");
   }
 
@@ -2124,6 +2140,7 @@ export default function ObjectionsModule() {
       route={model.route}
       date={model.state.date}
       role={model.role}
+      assignmentCount={assignments.length}
       unreadNotifications={
         notifications.filter(
           (notification) =>
@@ -2141,7 +2158,7 @@ export default function ObjectionsModule() {
         setActor(id);
         if(model.route.page==="detail" && c && !authorityView(model.state.cases.find(item=>item.id===c.id)!,id).requests.length) model.navigate({page:"registry"});
       }}/>}
-      onRoleChange={role=>{model.setRole(role);if(role==="kvga" || role==="dvga")model.navigate({page:"registry"})}}
+      onRoleChange={role=>{model.setRole(role);if(role==="kvga" || role==="dvga" || model.route.page==="assignments")model.navigate({page:"registry"})}}
       onNavigate={(next) =>
         next.page === "notifications"
           ? openNotifications()
@@ -2154,14 +2171,22 @@ export default function ObjectionsModule() {
       onCommissionMemberChange={setActiveCommissionMember}
     >
       {model.error && <Notice tone="amber">{model.error}</Notice>}
-      {authority==="dvga" && model.route.page==="registry" &&
-        <div className="kv-demo"><span>Новый запрос поступит руководителю ДВГА.</span>
-          <Button onClick={()=>{model.commit(addKvgaExamples(model.state,"dvga"),"Добавлен запрос для руководителя ДВГА");setActor("dvga")}}>Добавить демозапрос</Button>
-        </div>}
-      {authority==="kvga" && model.route.page==="registry" &&
-        <div className="kv-demo"><KvgaDirectory/>
-          <Button onClick={()=>{const next=addKvgaExamples(model.state);model.commit(next,"Добавлены два запроса для проверки распределения");setActor("d1")}}>Добавить два демозапроса</Button>
-        </div>}
+      {authority && model.route.page === "registry" && (
+        <div className="kv-demo">
+          {authority === "kvga" ? <KvgaDirectory/> : <span>Новый запрос поступит руководителю ДВГА.</span>}
+          <div className="kv-actions">
+            <Button onClick={() => {
+              model.commit(addKvgaExamples(model.state, authority), authority === "kvga" ? "Добавлены два запроса для проверки распределения" : "Добавлен запрос для руководителя ДВГА");
+              setActor(authority === "kvga" ? "d1" : "dvga");
+            }}>{authority === "kvga" ? "Добавить два демозапроса" : "Добавить демозапрос"}</Button>
+            <Button onClick={() => {
+              model.commit(addKvgaExamples(model.state, authority, "withSaq"), "В поручения добавлены запрос по оспариваемым пунктам и запрос в кабинет SAQ");
+              setActor(authority === "kvga" ? "d1" : "dvga");
+              model.navigate({ page: "assignments" });
+            }}>Добавить пример с двумя видами запросов</Button>
+          </div>
+        </div>
+      )}
       {model.route.page === "registry" && (
         <CasesList key={authority?actor:model.role}
           cases={
@@ -2213,8 +2238,8 @@ export default function ObjectionsModule() {
               date={model.state.date}
               tab={model.route.tab || "review"}
               role={model.role}
-              kvgaTasks={authority ? c.requests.filter(r=>distribution(r) && (!r.responseSigned || r.kvga)).sort((a,b)=>Number(!!a.responseSigned)-Number(!!b.responseSigned)).map(r=>
-                <AuthorityPanel key={c.id+r.id+actor} r={r} actor={actor} date={model.state.date}
+              kvgaTasks={authority ? c.requests.filter(r=>distribution(r)).sort((a,b)=>Number(b.id===model.route.requestId)-Number(a.id===model.route.requestId) || Number(!!a.responseSigned)-Number(!!b.responseSigned)).map(r=>
+                <AuthorityPanel key={JSON.stringify([c.id,r.id,actor,distribution(r)?.revision])} r={r} documents={c.documents} actor={actor} date={model.state.date}
                   onChange={async(id,cmd)=>{
                     const next=distribute(model.state,c.id,id,actor,cmd);
                     const updatedRequest = next.cases.find(item=>item.id===c.id)!.requests.find(item=>item.id===id)!;
@@ -2432,6 +2457,9 @@ export default function ObjectionsModule() {
             initialMeetingId={model.route.meetingId}
           />
         )}
+      {model.route.page === "assignments" && authority && (
+        <AuthorityAssignments rows={assignments} date={model.state.date} open={openAssignment}/>
+      )}
       {model.route.page === "notifications" && (
         <NotificationsPage
           notifications={notifications}
@@ -2447,10 +2475,8 @@ export default function ObjectionsModule() {
           onOpenRecommendations={() =>
             model.navigate({ page: "recommendations" })
           }
-          onOpenCase={(caseId) => {
-            const target = model.state.cases.find((item) => item.id === caseId);
-            if (target) openCase(target);
-          }}
+          onOpenCase={openAssignment}
+          canOpenRequest={canOpenRequest}
         />
       )}
       {model.route.page === "recommendations" && (
@@ -2527,7 +2553,7 @@ export default function ObjectionsModule() {
                   )
               : dialog.action === "analysis"
                 ? (form) => saveAnalysisDraft(c.id, form)
-                : dialog.action === "fill-request-response" || (authority==="kvga" && dialog.action==="subject-response") ? (form) => saveResponseDraft(c.id, form) : undefined
+                : dialog.action === "fill-request-response" || (authority && dialog.action==="subject-response") ? (form) => saveResponseDraft(c.id, form) : undefined
           }
         />
       )}

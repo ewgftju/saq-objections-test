@@ -626,6 +626,7 @@ function AuthorityRequestMaterials({
             [
               "authority-response-appendix",
               "authority-response-attachment",
+              "saq-response-letter",
               "subject-response-attachment",
             ].includes(document.kind),
         );
@@ -649,7 +650,7 @@ function AuthorityRequestMaterials({
             </section>
             {(request.responded || request.responsePrepared) && (
               <section className="request-documents-section">
-                <h4>Ответ {authorityLabel}</h4>
+                <h4>{request.template === "other" ? "Ответ на запрос в SAQ" : "Ответ " + authorityLabel}</h4>
                 <div className="request-documents-list">
                   {responseDocuments.map((document) => (
                     <div
@@ -938,7 +939,7 @@ export default function CaseWorkspace({
     isRequestForAuthority(request, role),
   );
   const currentAuthorityRequest = isAuthorityRole(role)
-    ? authorityStatusRequest(c, role)
+    ? authorityRequests.find(r=>r.id===selectedRequestId) || authorityStatusRequest(c, role)
     : undefined;
   // Срок задания КВГА или ДВГА доступен его адресату независимо от органа аудита.
   // Доступ к самому обращению и сведениям о вручении проверяется отдельно.
@@ -984,11 +985,12 @@ export default function CaseWorkspace({
   const isCommission = role === "commission";
   const showIntakeChannel =
     role === "work" || role === "deputy" || role === "director";
-  const visibleStatus = caseStatusLabelForRole(c, role);
+  const visibleStatus = currentAuthorityRequest ? authorityRequestStatusLabel(currentAuthorityRequest) : caseStatusLabelForRole(c, role);
   const authorityAnswerSent =
     isAuthorityRole(role) && visibleStatus === "Ответ направлен";
   const visibleDocuments = c.documents.filter((document) => {
     if (role!=="kvga" && document.kind.startsWith("authority-response") && c.requests.some(r=>r.id===document.requestId && r.kvga && !r.responseSigned)) return false;
+    if (document.kind==="saq-response-letter" && !isAuthorityRole(role) && !document.signedDocumentDate) return false;
     if (document.kind === "subject-response-attachment" && c.requests.some(request => request.id === document.requestId && request.responsePrepared && !request.responded)) return false;
     return !isCommission || (document.kind !== "conclusion" && commissionCanViewCertificate(document));
   });
@@ -1599,6 +1601,7 @@ export default function CaseWorkspace({
                                       ]
                                     : [
                                         "response-attachment",
+                                        "saq-response-letter",
                                         "subject-response-attachment",
                                         "position",
                                       ]
@@ -1705,6 +1708,7 @@ export default function CaseWorkspace({
                                             (document) =>
                                               document.requestId ===
                                                 request.id &&
+                                              !["saq-response-letter","subject-response-attachment"].includes(document.kind) &&
                                               !isSyntheticExternalResponse(document, request) &&
                                               !isSyntheticAuthorityResponse(document) &&
                                               !(

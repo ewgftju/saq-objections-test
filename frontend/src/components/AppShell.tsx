@@ -16,6 +16,7 @@ import "./AppShell.css";
 const navigation: { page: Page; label: string }[] = [
   { page: "registry", label: "Реестр возражений" },
   { page: "sessions", label: "Заседания комиссии" },
+  { page: "assignments", label: "Поручения" },
   { page: "notifications", label: "Уведомления" },
   { page: "recommendations", label: "Рекомендации" },
   { page: "processes", label: "Бизнес-процессы" },
@@ -36,6 +37,7 @@ export default function AppShell({
   date,
   role,
   unreadNotifications,
+  assignmentCount,
   onRoleChange,
   onNavigate,
   onClock,
@@ -50,6 +52,7 @@ export default function AppShell({
   date: string;
   role: Role;
   unreadNotifications: number;
+  assignmentCount?: number;
   onRoleChange: (role: Role) => void;
   onNavigate: (route: Route) => void;
   onClock: () => void;
@@ -101,12 +104,13 @@ export default function AppShell({
           .filter(
             ({ page }) =>
               !((isAuthorityRole(role) || role === "subject" || role === "subject2") && page === "sessions") &&
+              (page !== "assignments" || isAuthorityRole(role)) &&
               (page !== "processes" || canViewBusinessProcesses(role)),
           )
           .map(({ page, label }) => ({
           page,
           label,
-          badge: page === "notifications" ? unreadNotifications : undefined,
+          badge: page === "notifications" ? unreadNotifications : page==="assignments" ? assignmentCount : undefined,
           active:
             route.page === page ||
             (route.page === "detail" && page === "registry") ||

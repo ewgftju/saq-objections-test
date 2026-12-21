@@ -47,21 +47,20 @@ export function isAuditAuthorityForCase(c: ObjectionCase, role: Role) {
 }
 
 export function authorityRequestStatusLabel(request: CaseRequest) {
-  if (request.dvga && !request.dvga.executor && !request.responseSigned) return "Назначение исполнителя";
-  if (request.kvga && !request.responseSigned) {
-    if(request.kvga.transfer) return "На перенаправлении";
-    if(request.kvga.owner && !request.kvga.executor) return "Назначение исполнителя";
-    if(request.kvga.revisionReason) return "На доработке";
-    if (!request.kvga.owner) {
-      if (Object.values(request.kvga.assignments).some(ids => ids.length)) return "На рассмотрении управления";
-      return distributionLabel((request.kvga.redistributionCount || 0) + 1);
+  if (request.responseSigned || (request.template === "other" && request.responded)) return "Ответ направлен";
+  const flow = request.kvga || request.dvga;
+  if (flow) {
+    if (flow.transfer) return "На перенаправлении";
+    if (!flow.owner) {
+      if (Object.values(flow.assignments).some(ids => ids.length)) return "На рассмотрении управления";
+      return flow.redistributionCount ? distributionLabel(flow.redistributionCount + 1) : "Распределение";
     }
+    if (!flow.executor) return "Назначение исполнителя";
+    if (flow.revisionReason) return "На доработке";
   }
-  if (request.template === "other") return request.responded ? "Ответ направлен" : request.responseApproved ? "Подписание ответа" : request.responsePrepared ? "Согласование ответа" : "Подготовка ответа на запрос";
-  if (request.responseSigned) return "Ответ направлен";
   if (request.responseApproved) return "Подписание ответа";
-  if (request.responded) return "Согласование ответа";
-  return "Подготовка ответа на запрос";
+  if (request.responsePrepared || request.responded) return "Согласование ответа";
+  return "Подготовка ответа";
 }
 
 /** Сначала показываем следующую задачу адресата, затем последний ответ. */

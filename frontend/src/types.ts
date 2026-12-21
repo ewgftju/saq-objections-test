@@ -61,6 +61,7 @@ export type Page =
   | "detail"
   | "sessions"
   | "notifications"
+  | "assignments"
   | "recommendations"
   | "recommendation"
   | "processes"
@@ -415,7 +416,12 @@ export interface HearingSupplement {
   hasNewArguments?: boolean;
 }
 
+export type LetterPerson = {fullName:string; position:string; phone?:string};
+export type AuthorityLetter = {text:string; signer:LetterPerson; executor:LetterPerson};
+
 export interface CaseRequest {
+  responseLetter?: AuthorityLetter;
+  overdueSince?: string;
   kvga?: import("./modules/objections/services/kvga").Distribution;
   dvga?: import("./modules/objections/services/kvga").Distribution;
   responseDraft?: { values: Record<string, string>; savedAt: string; files?: {name:string; dataUrl:string}[] };
@@ -607,6 +613,7 @@ export interface AgendaDetails {
 export interface CaseNotification {
   kvgaActor?: string;
   kvgaRequestId?: string;
+  authorityInfo?: boolean;
   id: string;
   caseId: string;
   recipient: string;

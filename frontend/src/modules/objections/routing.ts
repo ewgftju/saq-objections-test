@@ -34,7 +34,7 @@ export function routeFromPath(path: string): Route {
       return { page: "recommendations" };
     }
   }
-  if (["notifications", "recommendations", "sources", "processes"].includes(parts[0]))
+  if (["assignments", "notifications", "recommendations", "sources", "processes"].includes(parts[0]))
     return { page: parts[0] as Route["page"] };
   return { page: "registry", ...(registryTab ? { registryTab } : {}) };
 }

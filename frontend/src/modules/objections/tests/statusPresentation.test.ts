@@ -53,13 +53,13 @@ test("КВГА и ДВГА видят статусы только своих з�
   c.requests = [dvgaRequest, kvgaRequest];
   c.status = "materials";
 
-  assert.equal(caseStatusLabelForRole(c, "dvga"), "Подготовка ответа на запрос");
-  assert.equal(caseStatusLabelForRole(c, "kvga"), "Подготовка ответа на запрос");
+  assert.equal(caseStatusLabelForRole(c, "dvga"), "Подготовка ответа");
+  assert.equal(caseStatusLabelForRole(c, "kvga"), "Подготовка ответа");
   assert.equal(caseStatusLabelForRole(c, "work"), "Формирование справки");
 
   dvgaRequest.responded = "2026-09-08";
   assert.equal(authorityRequestStatusLabel(dvgaRequest), "Согласование ответа");
-  assert.equal(caseStatusLabelForRole(c, "kvga"), "Подготовка ответа на запрос");
+  assert.equal(caseStatusLabelForRole(c, "kvga"), "Подготовка ответа");
 
   dvgaRequest.responseApproved = "2026-09-09";
   assert.equal(caseStatusLabelForRole(c, "dvga"), "Подписание ответа");
@@ -68,12 +68,12 @@ test("КВГА и ДВГА видят статусы только своих з�
   c.status = "final_response_approval";
   assert.equal(caseStatusLabelForRole(c, "dvga"), "Ответ направлен");
   assert.equal(executionDeadline(c, "dvga"), null);
-  assert.equal(caseStatusLabelForRole(c, "kvga"), "Подготовка ответа на запрос");
+  assert.equal(caseStatusLabelForRole(c, "kvga"), "Подготовка ответа");
 
   const additional = request("dvga-2", "ДВГА по области");
   additional.sent = "2026-09-11";
   c.requests.push(additional);
-  assert.equal(caseStatusLabelForRole(c, "dvga"), "Подготовка ответа на запрос");
+  assert.equal(caseStatusLabelForRole(c, "dvga"), "Подготовка ответа");
   assert.equal(authorityRequestStatusLabel(dvgaRequest), "Ответ направлен");
   assert.equal(executionDeadline(c, "dvga"), "2026-09-15");
 

@@ -88,6 +88,11 @@ function fixture() {
   ) {
     const data = new FormData();
     data.set("authorityActor", actor);
+    if(action==="subject-response"){
+      data.set("responseText","Ответ на дополнительный запрос");
+      data.set("kvSigner","dvga");
+      data.set("kvApprover","dvga-0");
+    }
     data.set("requestId", r().id);
     for (const issue of c().issues)
       for (const prefix of [
@@ -173,7 +178,7 @@ test("ДВГА — дополнительный запрос имеет отде
   h.run("dvga", { kind: "change", to: "dvga-2", reason: "Замена" });
   assert.throws(() => h.answer("dvga-1", "subject-response"));
   h.answer("dvga-2", "subject-response");
-  h.answer("dvga", "approve-response");
+  h.answer("dvga-0", "approve-response");
   h.answer("dvga", "sign-response");
   assert.ok(h.r().responseSigned);
 });

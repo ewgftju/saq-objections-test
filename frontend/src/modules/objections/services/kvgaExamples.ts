@@ -8,11 +8,14 @@ import { applyAction } from "./workflow";
 export function addKvgaExamples(
   state: DemoState,
   role: "kvga" | "dvga" = "kvga",
+  example: "standard" | "withSaq" = "standard",
 ) {
   const recipient = role === "kvga" ? "КВГА" : "ДВГА по г. Астана";
   let next = structuredClone(state);
   const year = next.date.slice(0, 4);
-  for (const linked of role === "kvga" ? [false, true] : [true]) {
+  for (const linked of role === "kvga" && example === "standard"
+    ? [false, true]
+    : [true]) {
     const c = linked ? sharedAuditObjection() : sharedStatementApplication();
     const prefix = (linked ? "В" : "З") + "-" + year + "-";
     let n =
@@ -80,6 +83,20 @@ export function addKvgaExamples(
     next = applyAction(next, c.id, "send-request-approval", "work", form);
     next = applyAction(next, c.id, "approve-request", "deputy", form);
     next = applyAction(next, c.id, "sign-request", "director", form);
+    if (example === "withSaq") {
+      const letter = new FormData();
+      letter.set("saqRecipient", role);
+      letter.set(
+        "customRequestText",
+        "Просим представить сведения о принятых мерах и направить подтверждающие документы при их наличии.",
+      );
+      letter.set("approved", "on");
+      next = applyAction(next, c.id, "request-saq", "work", letter);
+      letter.set("requestId", next.cases[0].requests.at(-1)!.id);
+      next = applyAction(next, c.id, "send-request-approval", "work", letter);
+      next = applyAction(next, c.id, "approve-request", "deputy", letter);
+      next = applyAction(next, c.id, "sign-request", "director", letter);
+    }
   }
   return next;
 }

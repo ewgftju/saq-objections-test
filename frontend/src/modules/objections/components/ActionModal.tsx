@@ -1,3 +1,4 @@
+import { SaqResponseModal } from "./SaqResponseModal";
 import { KvgaReview } from "./KvgaReview";
 import { person } from "../services/authorityDirectory";
 import { appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, certificateStatementSource, protocolStatementTranslation, LANGUAGE_LABELS } from "../services/documentLanguage";
@@ -453,7 +454,15 @@ function MeetingCertificateFields({
   );
 }
 
-export default function ActionModal({
+export default function ActionModal(props: Parameters<typeof StandardActionModal>[0]) {
+  if (props.action==="subject-response" && (props.role==="kvga" || props.role==="dvga")) {
+    const request=props.c.requests.find(r=>r.id===props.requestId);
+    if (!request || request.template!=="other" || !request[props.role]?.executor) return null;
+    return <SaqResponseModal request={request} onSubmit={props.onSubmit} onSaveDraft={props.onSaveDraft} onClose={props.onClose}/>;
+  }
+  return <StandardActionModal {...props}/>;
+}
+function StandardActionModal({
   action,
   c,
   date,
@@ -476,7 +485,7 @@ export default function ActionModal({
   onSaveDraft?: (form: FormData) => void | Promise<void>;
   onClose: () => void;
 }) {
-  const kvRequest=role==="kvga" && (action==="fill-request-response"||action==="subject-response") ? c.requests.find(r=>r.id===requestId) : undefined;
+  const kvRequest=(role==="kvga"||role==="dvga") && action==="fill-request-response" ? c.requests.find(r=>r.id===requestId) : undefined;
   const kv=kvRequest?.kvga;
   const [reviewForm,setReviewForm]=useState<FormData>();
   const [removedFiles,setRemovedFiles]=useState<number[]>([]);
@@ -745,7 +754,6 @@ export default function ActionModal({
             conclusionFiles.forEach((file) => form.append("conclusionFiles", file));
             if(kv){
               if(kv.transfer) throw Error("Дождитесь решения о перенаправлении запроса.");
-              if(action==="subject-response" && !(form.getAll("subjectResponseFiles").some(f=>f instanceof File && f.name) || form.has("savedAttachment"))) throw Error("Приложите файл ответа.");
               if(action==="fill-request-response") for(const [key,label] of form.entries()){
                 if(/^authority(Finding|Response)(Kk)?_/.test(key) && !String(label).trim()){
                   const name=definition.fields.find(f=>f.name===key)?.label;
@@ -1514,7 +1522,7 @@ export default function ActionModal({
           </>
         ) : action === "subject-response" ? (
           <>
-            {kv?<Notice>Приложите ответ на дополнительный запрос КВГА.</Notice>:definition.note && <Notice>{definition.note}</Notice>}
+            {definition.note && <Notice>{definition.note}</Notice>}
             <label className="field request-attachments-field">
               <span>
                 Файл ответа <span className="required">*</span>
@@ -1862,7 +1870,7 @@ export default function ActionModal({
                   setSaving(true);
                   setError("");
                   await onSaveDraft(new FormData(form));
-                  if(kv) {
+                  if(kvRequest) {
                     setRemovedFiles([]);
                     form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach(el=>el.value="");
                   }

@@ -1,4 +1,4 @@
-import { checkResponse, distribution, routeResponse, logKvga } from "./kvga";
+import { checkResponse, distribution, routeResponse, logAuthority } from "./kvga";
 import { kvgaPrintPerson, staffLabel } from "./authorityDirectory";
 import { applicantNameFieldLabel, appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, protocolIssuesWithTitles, certificateStatementSource, protocolStatementTranslation, certificateApplicantArgumentTranslation, protocolApplicantArgumentTranslation, LANGUAGE_LABELS, localizedCase, kazakhApplicantName, isAuditReport } from "./documentLanguage";
 import { CLOSED, OUTCOMES, ROLES } from "../../../data/constants";
@@ -1736,8 +1736,13 @@ export function applyAction(
       ) || saqResponseRequest(c, role, String(form.get("requestId") || ""));
       if (request?.template === "other" && (!request.responsePrepared || request.responseApproved)) throw new Error("Нет ответа, ожидающего согласования");
       if (!request) throw new Error("Нет ответа, ожидающего согласования");
-      const review=request.kvga?.review;
-      logKvga(request,authorityActor,date,"Ответ согласован.");
+      const review=distribution(request)?.review;
+      const nextReviewer = review?.approvers[review.approved + 1];
+      logAuthority(request,authorityActor,date,request.dvga && review
+        ? "Ответ согласован. " + (nextReviewer
+          ? "Направлен на согласование — " + staffLabel(nextReviewer)
+          : "Направлен на подписание — " + staffLabel(review.signer)) + "."
+        : "Ответ согласован.");
       if(review && ++review.approved < review.approvers.length) {
         title="Ответ согласован";
         note="Ответ направлен следующему согласующему.";
@@ -1758,7 +1763,7 @@ export function applyAction(
       if (request.template !== "other" && c.appealLanguage) for (const point of disputed(c)) {
         if (!request.authorityResponses?.[point.id]?.finding || !request.authorityResponses?.[point.id]?.response || !request.authorityResponsesKk?.[point.id]?.finding || !request.authorityResponsesKk?.[point.id]?.response) throw new Error(`Заполните ответ по пункту № ${point.number} на русском и казахском языках`);
       }
-      logKvga(request,authorityActor,date,"Ответ подписан и направлен в ДАВГА.");
+      logAuthority(request,authorityActor,date,"Ответ подписан и направлен в ДАВГА.");
       if (request.kvga && request.template !== "other") {
         request.kvga.signedStaff = structuredClone({
           executor: kvgaPrintPerson(request.kvga.executor),
@@ -1773,6 +1778,12 @@ export function applyAction(
       if (request.template === "other") request.responded = date;
       request.requestNumber ||= requestNumber(c, request);
       request.responseNumber ||= responseNumber(c, request);
+      const letter = c.documents.find(d=>d.kind==="saq-response-letter" && d.requestId===request.id);
+      if(letter) {
+        letter.signedDocumentNumber=request.responseNumber;
+        letter.signedDocumentDate=date;
+        letter.date=date;
+      }
       request.lifecycleStatus = "response_received";
       const pausedDays = advanceAfterResponses(c, date);
       if (pausedDays === null)
@@ -1881,8 +1892,14 @@ export function applyAction(
       if (request.responsePrepared) throw new Error("Ответ уже подготовлен и ожидает согласования");
       request.responsePrepared = date;
       routeResponse(request,form,date);
+      if (request.responseLetter) {
+        c.documents.push({
+          kind:"saq-response-letter",name:"Ответ на запрос в SAQ",requestId:request.id,date,
+          author:request.responseLetter.executor.fullName,text:request.responseLetter.text,
+        });
+      }
       title = "Ответ подготовлен";
-      note = "Ответ ожидает согласования и подписания в кабинете получателя.";
+      note = request.responseApproved ? "Ответ направлен на подписание." : "Ответ ожидает согласования и подписания в кабинете получателя.";
       break;
     }
     case "analysis": {

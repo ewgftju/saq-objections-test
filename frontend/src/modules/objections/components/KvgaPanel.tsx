@@ -23,6 +23,8 @@ import {
   roundNumber,
   type Command,
 } from "../services/kvga";
+import { SaqAttachment } from "./SaqAttachment";
+import { SaqLetter } from "./SaqLetter";
 import { KvgaHistory } from "./KvgaHistory";
 import "./KvgaPanel.css";
 
@@ -118,6 +120,7 @@ export function AuthorityStaff({
 type Kind = Command["kind"];
 type Props = {
   r: CaseRequest;
+  documents?: import("../../../types").CaseDocument[];
   actor: string;
   date: string;
   onChange: (id: string, cmd: Command) => void | Promise<void>;
@@ -125,6 +128,7 @@ type Props = {
 };
 export default function AuthorityPanel({
   r,
+  documents = [],
   actor,
   date,
   onChange,
@@ -203,6 +207,27 @@ export default function AuthorityPanel({
   const signed = !!r.responseSigned;
   const reviewing = !!(r.responded || r.responsePrepared) && !signed;
   const taskMine = task?.actor === actor;
+  const letter = r.responseLetter;
+  const signingStep = task?.action === "sign-response";
+  const respondButton = task && taskMine && (
+    <Button
+      primary
+      onClick={() =>
+        signingStep || (letter && reviewing)
+          ? setSigning(true)
+          : onRespond(task.action)
+      }
+    >
+      {task.label}
+    </Button>
+  );
+  const reviewActions = (
+    <>
+      {respondButton}
+      {reviewing && taskMine && button("return")}
+      {reviewing && f.executor === actor && button("recall")}
+    </>
+  );
   const stage = signed
     ? 5
     : r.responseApproved
@@ -230,34 +255,32 @@ export default function AuthorityPanel({
         ? "Ожидается подтверждение передачи"
         : declined
           ? "Вы отклонили запрос"
-          : !f.owner
-            ? deputy
-              ? selected.length
-                ? "Ожидается решение управления"
-                : repeat
-                  ? "Повторно распределите запрос"
-                  : "Распределите запрос"
-              : "Рассмотрите запрос"
-            : !f.executor
-              ? mine
-                ? "Назначьте исполнителя"
-                : "Ожидается назначение исполнителя"
-              : reviewing
-                ? r.responseApproved
-                  ? "Подписание ответа"
-                  : "Согласование ответа"
-                : f.revisionReason
-                  ? "Доработка ответа"
-                  : "Подготовка ответа на запрос";
+          : dvga && !f.executor
+            ? "Назначьте исполнителя"
+            : !f.owner
+              ? deputy
+                ? selected.length
+                  ? "Ожидается решение управления"
+                  : repeat
+                    ? "Повторно распределите запрос"
+                    : "Распределите запрос"
+                : "Рассмотрите запрос"
+              : !f.executor
+                ? mine
+                  ? "Назначьте исполнителя"
+                  : "Ожидается назначение исполнителя"
+                : reviewing
+                  ? r.responseApproved
+                    ? "Подписание ответа"
+                    : "Согласование ответа"
+                  : f.revisionReason
+                    ? "Доработка ответа"
+                    : "Подготовка ответа";
   const actions = signed ? null : dvga ? (
     <>
       {actor === dvgaHead &&
         (f.executor ? button("change") : button("appoint", true))}
-      {task && taskMine && (
-        <Button primary onClick={() => onRespond(task.action)}>
-          {task.label}
-        </Button>
-      )}
+      {reviewActions}
     </>
   ) : !owner ? (
     declined ? (
@@ -280,20 +303,7 @@ export default function AuthorityPanel({
     </>
   ) : (
     <>
-      {task && taskMine && (
-        <Button
-          primary
-          onClick={() =>
-            task.action === "sign-response"
-              ? setSigning(true)
-              : onRespond(task.action)
-          }
-        >
-          {task.label}
-        </Button>
-      )}
-      {reviewing && taskMine && button("return")}
-      {reviewing && f.executor === actor && button("recall")}
+      {reviewActions}
       {mine &&
         !reviewing &&
         (pending ? (
@@ -311,13 +321,23 @@ export default function AuthorityPanel({
   const [history, setHistory] = useState(false);
   const [version, setVersion] = useState(0);
   const showRoles = !!owner && !incoming;
-  const status = declined ? "Отклонено вами" : authorityRequestStatusLabel(r);
+  const status = authorityRequestStatusLabel(r);
   const skipped = review && review.approvers.length === 0;
   return (
     <section className="consideration-process kv-process">
       <div className="section-heading">
-        <h3>Запрос № {r.requestNumber || r.id}</h3>
-        <span className={signed ? "badge green" : "badge blue"}>{status}</span>
+        <h3>
+          {r.template === "other" ? "Запрос в кабинет SAQ" : "Запрос"} №{" "}
+          {r.requestNumber || r.id}
+        </h3>
+        <div className="kv-actions">
+          {!signed && r.overdueSince && (
+            <span className="badge red">Просрочено</span>
+          )}
+          <span className={signed ? "badge green" : "badge blue"}>
+            {status}
+          </span>
+        </div>
       </div>
       {!dvga && (
         <ol
@@ -399,10 +419,10 @@ export default function AuthorityPanel({
               {taskMine
                 ? reviewing
                   ? "Проверьте ответ и приложения в материалах запроса."
-                  : dvga
-                    ? "Подготовьте ответ для руководителя ДВГА."
-                    : r.template === "other"
-                      ? "Приложите файл ответа, выберите согласующих и подписанта."
+                  : r.template === "other"
+                    ? "Введите текст ответа. При необходимости прикрепите файлы."
+                    : dvga
+                      ? "Подготовьте ответ для руководителя ДВГА."
                       : "Заполните ответ на двух языках и выберите подписанта."
                 : task.label + " — " + person(task.actor)}
             </p>
@@ -474,7 +494,27 @@ export default function AuthorityPanel({
         </dl>
       )}
       {dvga && f.executor && (
-        <p className="small">Исполнитель — {person(f.executor)}</p>
+        <dl className="kv-responsible">
+          <div>
+            <dt>Исполнитель</dt>
+            <dd>{person(f.executor)}</dd>
+          </div>
+          {review && (
+            <>
+              <div>
+                <dt>Согласование</dt>
+                <dd>
+                  {review.approvers.map(person).join(", ") ||
+                    "Без согласования"}
+                </dd>
+              </div>
+              <div>
+                <dt>Подписант</dt>
+                <dd>{person(review.signer)}</dd>
+              </div>
+            </>
+          )}
+        </dl>
       )}
       {latest && (
         <div className="consideration-last-event">
@@ -508,30 +548,64 @@ export default function AuthorityPanel({
           </div>
         </Modal>
       )}
-      {signing && taskMine && task?.action === "sign-response" && (
-        <Modal title="Подписание ответа КВГА" onClose={() => setSigning(false)}>
+      {signing && taskMine && task && reviewing && (
+        <Modal
+          title={
+            (signingStep ? "Подписание" : "Согласование") +
+            " ответа " +
+            (dvga ? "ДВГА" : "КВГА")
+          }
+          wide={!!letter}
+          onClose={() => setSigning(false)}
+        >
           <div className="kv-form">
-            <p>
-              Подписать ответ на запрос № {r.requestNumber || r.id} и направить
-              его с приложениями в ДАВГА?
-            </p>
-            <p>
-              Подписант — <strong>{person(actor)}</strong>
-            </p>
-            <Notice>
-              В макете подписание ЭЦП имитируется. После подтверждения изменить
-              или отозвать ответ нельзя.
-            </Notice>
+            {letter ? (
+              <>
+                <div className="request-print-preview">
+                  <SaqLetter {...letter} />
+                </div>
+                {documents
+                  .filter(
+                    (d) =>
+                      d.requestId === r.id &&
+                      d.kind === "subject-response-attachment" &&
+                      d.dataUrl,
+                  )
+                  .map((d, i) => (
+                    <SaqAttachment
+                      key={i}
+                      name={d.filename || d.name}
+                      source={d.dataUrl!}
+                    />
+                  ))}
+              </>
+            ) : (
+              <p>Ответ на запрос № {r.requestNumber || r.id}</p>
+            )}
+            {signingStep && (
+              <Notice>
+                Подписание ЭЦП имитируется. После подписания ответ поступит в
+                ДАВГА. Изменить его будет нельзя.
+              </Notice>
+            )}
             <div className="kv-actions">
               <Button onClick={() => setSigning(false)}>Отмена</Button>
+              <Button
+                onClick={() => {
+                  setSigning(false);
+                  open("return");
+                }}
+              >
+                Вернуть на доработку
+              </Button>
               <Button
                 primary
                 onClick={() => {
                   setSigning(false);
-                  onRespond("sign-response");
+                  onRespond(task.action);
                 }}
               >
-                Подписать и направить
+                {signingStep ? "Подписать и направить" : "Согласовать"}
               </Button>
             </div>
           </div>
