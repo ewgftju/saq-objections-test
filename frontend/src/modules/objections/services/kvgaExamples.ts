@@ -1,3 +1,6 @@
+import { addWorkdays } from "./deadlines";
+import { assignOutgoingNumber } from "./recommendationLetters";
+import { syncAuthorityRequests } from "./kvga";
 import {
   sharedAuditObjection,
   sharedStatementApplication,
@@ -8,7 +11,7 @@ import { applyAction } from "./workflow";
 export function addKvgaExamples(
   state: DemoState,
   role: "kvga" | "dvga" = "kvga",
-  example: "standard" | "withSaq" = "standard",
+  example: "standard" | "withSaq" | "recommendation" = "standard",
 ) {
   const recipient = role === "kvga" ? "КВГА" : "ДВГА по г. Астана";
   let next = structuredClone(state);
@@ -52,7 +55,8 @@ export function addKvgaExamples(
       : "Проверить применение коэффициента при расчёте сметы.";
     if (linked) {
       c.document.number = "АО-" + c.id.split("-").at(-1);
-      if (role === "kvga") c.document.kvgaUnitId = "audit";
+      if (role === "kvga")
+        c.document.kvgaUnitId = example === "recommendation" ? "desk" : "audit";
     }
     c.history = [
       {
@@ -98,5 +102,75 @@ export function addKvgaExamples(
       next = applyAction(next, c.id, "sign-request", "director", letter);
     }
   }
+  return next;
+}
+
+// Отдельное обращение с завершённым запросом. У куратора два управления.
+export function addRecommendationExample(
+  state: DemoState,
+  role: "kvga" | "dvga",
+) {
+  let next = addKvgaExamples(state, role, "recommendation");
+  const example = next.cases[0];
+  const kv = role === "kvga",
+    head = kv ? "desk" : "dvga",
+    signer = kv ? "d2" : "dvga";
+  const req = example.requests[0];
+  const before = next.notifications;
+  next.notifications = [];
+  syncAuthorityRequests({ ...next, cases: [example] });
+  const route = req[role]!;
+  route.owner = head;
+  route.executor = head + "-0";
+  const form = new FormData();
+  form.set("requestId", req.id);
+  form.set("authorityActor", route.executor);
+  for (const p of example.issues) {
+    form.set("authorityFinding_" + p.id, "Замечание по материалам аудита");
+    form.set("authorityResponse_" + p.id, "Документы рассмотрены.");
+    form.set(
+      "authorityFindingKk_" + p.id,
+      "Аудит материалдары бойынша ескерту",
+    );
+    form.set("authorityResponseKk_" + p.id, "Құжаттар қаралды.");
+  }
+  next = applyAction(next, example.id, "fill-request-response", role, form);
+  form.set("authorityActor", head);
+  next = applyAction(next, example.id, "approve-response", role, form);
+  form.set("authorityActor", signer);
+  next = applyAction(next, example.id, "sign-response", role, form);
+  next.cases[0].status = "completed";
+  const data = new FormData();
+  data.set("recommendationChannel", "saq");
+  data.set("recommendationSaqRecipient", role);
+  data.set(
+    "recommendationText",
+    "Провести техническую учёбу по вопросам, рассмотренным Апелляционной комиссией. О принятых мерах сообщить в ДАВГА с приложением подтверждающих документов.",
+  );
+  data.set("recommendationDueDate", addWorkdays(next.date, 10));
+  next = applyAction(next, example.id, "send-recommendations", "work", data);
+  const r = next.recommendations.at(-1)!;
+  r.status = "sent";
+  r.sentAt = next.date;
+  assignOutgoingNumber(next.cases[0], r, next.date, 1);
+  r.activity?.push(
+    {
+      id: r.id + "-approved",
+      type: "approved",
+      actor: "Заместитель директора ДАВГА",
+      date: next.date,
+      title: "Рекомендация согласована",
+      text: "Направлена на подписание.",
+    },
+    {
+      id: r.id + "-signed",
+      type: "signed",
+      actor: "Директор ДАВГА",
+      date: next.date,
+      title: "Рекомендация подписана и направлена",
+      text: "Направлена в " + r.recipient + ".",
+    },
+  );
+  next.notifications = before.filter((n) => n.caseId !== example.id);
   return next;
 }

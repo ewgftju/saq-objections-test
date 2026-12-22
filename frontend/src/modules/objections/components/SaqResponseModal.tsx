@@ -2,13 +2,11 @@ import { useRef, useState } from "react";
 import { Button, Modal, Notice } from "../../../components/ui";
 import type { CaseRequest } from "../../../types";
 import {
-  deputies,
   dvgaHead,
   letterPerson,
-  staffOf,
   unitById,
-  units,
 } from "../services/authorityDirectory";
+import { AuthorityReviewFields } from "./AuthorityReviewFields";
 import { distribution } from "../services/kvga";
 import { SaqAttachment } from "./SaqAttachment";
 import { SaqLetter } from "./SaqLetter";
@@ -44,12 +42,6 @@ export function SaqResponseModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const signerIds = r.dvga ? [dvgaHead] : deputies;
-  const possible = (
-    r.dvga ? staffOf(dvgaHead).map((p) => p.id) : units.map((u) => u.id)
-  )
-    .filter((id) => id !== f.executor)
-    .sort((a, b) => Number(b === f.owner) - Number(a === f.owner));
   const savedFiles = draft?.files || [];
   const route = approvers.filter(Boolean);
   const changed = () => {
@@ -196,88 +188,16 @@ export function SaqResponseModal({
                 />
               ))}
             </div>
-            <div className="saq-reply-route">
-              <div>
-                {approvers.map((a, i) => (
-                  <div className="kv-review-row" key={i}>
-                    <label className="field">
-                      <span>
-                        Согласующий {approvers.length > 1 ? "№ " + (i + 1) : ""}
-                      </span>
-                      <select
-                        value={a}
-                        onChange={(e) =>
-                          setApprovers(
-                            approvers.map((v, j) =>
-                              i === j ? e.target.value : v,
-                            ),
-                          )
-                        }
-                      >
-                        <option value="">Выберите согласующего</option>
-                        {possible
-                          .filter((id) => id === a || !approvers.includes(id))
-                          .map((id) => {
-                            const p = letterPerson(id);
-                            return (
-                              <option key={id} value={id}>
-                                {p.fullName} · {p.position} ·{" "}
-                                {unitById(id)?.short || "ДВГА"}
-                              </option>
-                            );
-                          })}
-                      </select>
-                    </label>
-                    <Button
-                      onClick={() => {
-                        changed();
-                        setApprovers(approvers.filter((_, j) => i !== j));
-                      }}
-                    >
-                      Убрать
-                    </Button>
-                  </div>
-                ))}
-                {approvers.length < possible.length && (
-                  <Button
-                    disabled={approvers.includes("")}
-                    onClick={() => {
-                      changed();
-                      setApprovers([...approvers, ""]);
-                    }}
-                  >
-                    + Добавить согласующего
-                  </Button>
-                )}
-                <small className="muted">
-                  {approvers.length > 1
-                    ? "Согласование в указанном порядке"
-                    : "Согласование при необходимости"}
-                </small>
-              </div>
-              <label className="field">
-                <span>
-                  Подписант <span className="required">*</span>
-                </span>
-                <select
-                  value={signer}
-                  aria-required="true"
-                  onChange={(e) => setSigner(e.target.value)}
-                >
-                  <option value="">Выберите подписанта</option>
-                  {signerIds.map((id) => (
-                    <option key={id} value={id}>
-                      {letterPerson(id).fullName}
-                    </option>
-                  ))}
-                </select>
-                <small className="muted">
-                  {r.dvga
-                    ? "Руководитель ДВГА"
-                    : "Заместитель председателя КВГА"}
-                </small>
-              </label>
-            </div>
+            <AuthorityReviewFields
+              dvga={!!r.dvga}
+              owner={f.owner}
+              executor={f.executor}
+              approvers={approvers}
+              signer={signer}
+              setApprovers={setApprovers}
+              setSigner={setSigner}
+              changed={changed}
+            />
           </fieldset>
         )}
         {saved && <Notice tone="green">Черновик ответа сохранён</Notice>}

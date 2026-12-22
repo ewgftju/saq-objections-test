@@ -14,7 +14,7 @@ export default function NotificationsPage({
   date,
   onAnswerAttendancePoll,
   onOpenSessions,
-  onOpenRecommendations,
+  onOpenRecommendations, canOpenRecommendation,
 }: {
   notifications: CaseNotification[];
   onOpenCase: (caseId: string, requestId?:string) => void;
@@ -24,7 +24,8 @@ export default function NotificationsPage({
   date: string;
   onAnswerAttendancePoll: (notificationId: string) => void;
   onOpenSessions: (meetingId?: string) => void;
-  onOpenRecommendations: () => void;
+  onOpenRecommendations: (id?:string) => void;
+  canOpenRecommendation?:(id:string)=>boolean;
 }) {
   const availableNotifications = notifications.filter(
     (notification) => notification.date <= date,
@@ -52,7 +53,7 @@ export default function NotificationsPage({
       <PageHeading
         title="Уведомления"
         subtitle={
-          role === "kvga" || role==="dvga" ? "Запросы, назначения и сроки исполнения в " + (role==="kvga"?"КВГА":"ДВГА") : role === "commission"
+          role === "kvga" || role==="dvga" ? "Запросы, рекомендации и сроки исполнения в " + (role==="kvga"?"КВГА":"ДВГА") : role === "commission"
             ? "Опросы о присутствии и доступ к материалам заседаний"
             : "Автоматические сообщения объектам аудита и заявителям"
         }
@@ -106,10 +107,10 @@ export default function NotificationsPage({
                         </div>
                       ) : notification.kind === "recommendation" ||
                         notification.kind === "recommendation-response" ? (
-                        <Button primary onClick={onOpenRecommendations}>
-                          {notification.kind === "recommendation-response"
+                        <Button primary disabled={!!notification.recommendationId&&canOpenRecommendation?.(notification.recommendationId)===false} onClick={()=>onOpenRecommendations(notification.recommendationId)}>
+                          {notification.recommendationId&&canOpenRecommendation?.(notification.recommendationId)===false?"Доступ закрыт":notification.kind === "recommendation-response"
                             ? "Проверить ответ"
-                            : "Открыть рекомендации"}
+                            : notification.recommendationId ? "Открыть рекомендацию" : "Открыть рекомендации"}
                         </Button>
                       ) : notification.kind === "agenda-sign" ? (
                         <Button

@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { initialState } from "../../../api/objectionsRepository";
+import { addRecommendationExample } from "../services/kvgaExamples";
+import { readTemplate } from "../services/recommendationWord";
+import {
+  executeRecommendation,
+  syncRecommendations,
+  recommendationAssignments,
+  canSeeRecommendation,
+  type RouteAction,
+} from "../services/recommendationRoute";
+
+function example(role: "kvga" | "dvga" = "kvga") {
+  let s = addRecommendationExample(initialState(), role);
+  const r = () => s.recommendations.at(-1)!;
+  const sync = () => syncRecommendations(s);
+  sync();
+  return {
+    r,
+    sync,
+    flow: () => r().routing!,
+    count: () => s.notifications.length,
+    tasks: (actor: string) => recommendationAssignments([r()], actor),
+    act: (actor: string, cmd: RouteAction) => {
+      s = executeRecommendation(s, r().id, actor, cmd);
+    },
+  };
+}
+const targets = ["desk", "coordination"];
+const draft = {
+  text: "Направляем материалы.",
+  files: [{ name: "акт.txt", dataUrl: "data:text/plain;base64,YQ==" }],
+  signer: "d1",
+  approvers: ["desk"],
+  result: "Другое",
+};
+
+test("Все руководители отклонили — повторное распределение у того же куратора", () => {
+  const { act, r, flow, tasks, count, sync } = example();
+  assert.equal(tasks("d2").length, 1);
+  assert.equal(tasks("d1").length, 0);
+  const original = r().dueDate;
+  const before = count();
+  sync();
+  assert.equal(count(), before);
+  assert.throws(() => act("d2", { kind: "assign", targets: ["audit"] }));
+  act("d2", { kind: "assign", targets });
+  for (const head of targets) {
+    assert.equal(tasks(head).length, 1);
+    act(head, { kind: "reject", reason: "По компетенции другого управления" });
+    assert.equal(canSeeRecommendation(r(), head), false);
+  }
+  assert.equal(flow().redistributionCount, 1);
+  assert.equal(flow().events.filter((e) => e.rejectionReason).length, 2);
+  assert.equal(r().dueDate, original);
+  assert.equal(tasks("d2").length, 1);
+  assert.equal(tasks("d1").length, 0);
+});
+function assigned() {
+  const app = example();
+  app.act("d2", { kind: "assign", targets });
+  app.act("desk", { kind: "accept" });
+  assert.equal(app.tasks("coordination").length, 0);
+  assert.throws(() => app.act("coordination", { kind: "accept" }));
+  app.act("desk", { kind: "appoint", to: "desk-0" });
+  return app;
+}
+test("При передаче отправка блокируется, черновик обнуляется только при подтверждении", () => {
+  const { act, flow, tasks } = assigned();
+  act("desk-0", { kind: "save", draft });
+  for (const kind of ["declineTransfer", "cancel", "accept"] as const) {
+    act("desk", { kind: "transfer", to: "audit", reason: "По компетенции" });
+    assert.throws(() => act("desk-0", { kind: "submit", draft }));
+    if (kind === "declineTransfer") act("audit", { kind, reason: "Ошибка" });
+    else act(kind === "cancel" ? "desk" : "audit", { kind });
+    if (kind !== "accept") assert.deepEqual(flow().draft, draft);
+  }
+  assert.equal(flow().draft, undefined);
+  assert.equal(flow().executor, undefined);
+  assert.equal(tasks("desk-0").length, 0);
+  act("audit", { kind: "appoint", to: "audit" });
+  assert.equal(tasks("audit").length, 1);
+});
+test("Согласование перед подписью и возврат из ДАВГА последнему исполнителю с сохранением первой редакции", () => {
+  const { act, flow, r, sync, tasks } = assigned();
+  assert.throws(() =>
+    act("desk-0", { kind: "submit", draft: { ...draft, signer: "desk" } }),
+  );
+  act("desk-0", { kind: "submit", draft });
+  assert.throws(() => act("d1", { kind: "sign" }));
+  act("desk", { kind: "approve" });
+  assert.equal(tasks("d1").length, 1);
+  assert.throws(() =>
+    act("desk", { kind: "change", to: "desk", reason: "Замена" }),
+  );
+  act("d1", { kind: "sign" });
+  assert.equal(r().status, "answered");
+  const letter = r().activity!.at(-1)!.letter!;
+  assert.equal(letter.body, draft.text);
+  r().status = "returned";
+  r().returnReason = "Уточнить";
+  sync();
+  assert.equal(tasks("desk-0").length, 1);
+  assert.deepEqual(flow().draft!.files, draft.files);
+  act("desk-0", {
+    kind: "submit",
+    draft: { ...draft, approvers: [], text: "Новая редакция" },
+  });
+  act("d1", { kind: "sign" });
+  const versions = r().activity!.filter((e) => e.letter);
+  assert.equal(versions.length, 2);
+  assert.deepEqual(versions[0].letter, letter);
+  assert.notEqual(versions[1].letter!.number, letter.number);
+});
+test("В ДВГА руководитель выбирает себя или специалиста. Отзыв и возврат до подписи", () => {
+  const { act, flow, tasks, r } = example("dvga");
+  assert.equal(tasks("dvga").length, 1);
+  act("dvga", { kind: "appoint", to: "dvga" });
+  act("dvga", { kind: "change", to: "dvga-0", reason: "Замена" });
+  const send = () =>
+    act("dvga-0", {
+      kind: "submit",
+      draft: { ...draft, approvers: [], signer: "dvga" },
+    });
+  assert.throws(() =>
+    act("dvga-0", { kind: "submit", draft: { ...draft, approvers: [] } }),
+  );
+  send();
+  act("dvga-0", { kind: "recall", reason: "Исправление" });
+  assert.equal(tasks("dvga").length, 0);
+  send();
+  assert.throws(() => act("dvga", { kind: "return", reason: " " }));
+  act("dvga", { kind: "return", reason: "Нужен акт" });
+  assert.equal(flow().revisionReason, "Нужен акт");
+  send();
+  act("dvga", { kind: "sign" });
+  assert.equal(r().status, "answered");
+  assert.throws(() => act("dvga-0", { kind: "recall", reason: "Исправление" }));
+});
+for (const kind of ["recommendation", "execution"] as const) {
+  test(
+    "Word — " + kind + " с переносами строк, особыми символами и реквизитами",
+    () => {
+      const data = readFileSync(
+        new URL(
+          "../../../../public/templates/" + kind + ".docx",
+          import.meta.url,
+        ),
+      );
+      const template = readTemplate(Uint8Array.from(data).buffer);
+      assert.equal(!!template.header, kind === "recommendation");
+      const bytes = template.render({
+        kind,
+        number: "№7",
+        date: "2026-12-22",
+        body: "Акт <1>\nСправка & письмо",
+        recipient: "Орган",
+        signer: "Подписант",
+        position: "Должность",
+        executor: "Исполнитель",
+      });
+      assert.equal(readTemplate(bytes).header, template.header);
+      const xml = new TextDecoder().decode(bytes);
+      for (const text of [
+        "Акт &lt;1&gt;",
+        "Справка &amp; письмо",
+        "22.12.2026",
+        "Исполнитель",
+        "Подписант",
+        "Должность",
+        "№7",
+      ])
+        assert.ok(xml.includes(text), text);
+      assert.ok(!xml.includes("{{body}}"));
+    },
+  );
+}

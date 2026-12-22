@@ -6,8 +6,12 @@ export default function AuthorityAssignments({
   rows,
   date,
   open,
+  openRecommendation,
 }: {
-  rows: ReturnType<typeof assignmentsFor>;
+  rows: (ReturnType<typeof assignmentsFor>[number] & {
+    recommendationId?: string;
+  })[];
+  openRecommendation: (id: string) => void;
   date: string;
   open: (caseId: string, requestId: string) => void;
 }) {
@@ -15,7 +19,7 @@ export default function AuthorityAssignments({
     <>
       <PageHeading
         title="Поручения"
-        subtitle="Запросы, по которым требуется ваше действие"
+        subtitle="Запросы и рекомендации, по которым требуется ваше действие"
       />
       {!rows.length ? (
         <Notice>Нет поручений, ожидающих исполнения.</Notice>
@@ -26,7 +30,7 @@ export default function AuthorityAssignments({
               <thead>
                 <tr>
                   <th>№ обращения</th>
-                  <th>№ запроса</th>
+                  <th>№ документа</th>
                   <th>Поручение</th>
                   <th>Исполнить до</th>
                   <th aria-label="Действия" />
@@ -45,15 +49,19 @@ export default function AuthorityAssignments({
                       {row.reason && <div className="muted">{row.reason}</div>}
                     </td>
                     <td>
-                      {formatDate(row.due)}{" "}
-                      {date > row.due && (
+                      {row.due ? formatDate(row.due) : "—"}{" "}
+                      {row.due && date > row.due && (
                         <span className="badge red">Просрочено</span>
                       )}
                     </td>
                     <td>
                       <Button
                         primary
-                        onClick={() => open(row.caseId, row.requestId)}
+                        onClick={() =>
+                          row.recommendationId
+                            ? openRecommendation(row.recommendationId)
+                            : open(row.caseId, row.requestId)
+                        }
                       >
                         Открыть
                       </Button>

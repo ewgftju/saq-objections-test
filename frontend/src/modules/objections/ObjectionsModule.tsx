@@ -1,8 +1,13 @@
+import { LetterPreview } from "./components/RecommendationPrint";
+import { assignOutgoingNumber } from "./services/recommendationLetters";
+import { caseCurator, canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible } from "./services/recommendationRoute";
+import { deputies, staffLabel } from "./services/authorityDirectory";
+import { visibleForRole, recommendationRecipientRole } from "./recommendationPresentation";
 import AuthorityAssignments from "./pages/AuthorityAssignments";
 import { draftAttachments } from "./components/KvgaReview";
 import AuthorityPanel, { AuthorityStaff, KvgaDirectory } from "./components/KvgaPanel";
 import { assignmentsFor, logAuthority, distribute, checkResponse, authorityView, maySee, distribution } from "./services/kvga";
-import { addKvgaExamples } from "./services/kvgaExamples";
+import { addKvgaExamples,addRecommendationExample } from "./services/kvgaExamples";
 import { useState } from "react";
 import AppShell, { canViewBusinessProcesses } from "../../components/AppShell";
 import { Button, Modal, Notice } from "../../components/ui";
@@ -74,23 +79,6 @@ type DialogState =
   | { type: "subject-appeal-receipt"; caseId: string }
   | { type: "new" | "clock" | "reset" | "upload" }
   | null;
-
-function recommendationRecipientRole(recommendation: CaseRecommendation) {
-  if (recommendation.recipientRole) return recommendation.recipientRole;
-  const recipientRoles = {
-    ДВГА: "dvga",
-    "Кабинет ДВГА": "dvga",
-    КВГА: "kvga",
-    "Кабинет КВГА": "kvga",
-    Объект: "subject",
-    "Кабинет Объекта": "subject",
-    "Вышестоящий орган": "higher",
-    "Кабинет вышестоящего органа": "higher",
-  } as const;
-  return recipientRoles[
-    recommendation.recipient as keyof typeof recipientRoles
-  ];
-}
 
 function addRecommendationActivity(
   recommendation: CaseRecommendation,
@@ -333,18 +321,38 @@ export default function ObjectionsModule() {
   const authority = model.role==="kvga" || model.role==="dvga" ? model.role : undefined;
   const actor = authority==="dvga" ? dvgaActor : kvgaActor;
   const setActor = authority==="dvga" ? setDvgaActor : setKvgaActor;
-  const cabinetCases=authority ? model.state.cases.map(item=>authorityView(item,actor)) : model.state.cases;
+  const allowedRecommendation = (item:CaseRecommendation) => visibleForRole(item,model.role) && (!authority || canSeeRecommendation(item,actor));
+  const visibleRecommendations = model.state.recommendations.filter(allowedRecommendation);
+  const accessibleIds = new Set(visibleRecommendations.map(item => item.id));
+  const cabinetCases = authority ? model.state.cases.map(item => {
+    const view = authorityView(item, actor);
+    return {
+      ...view,
+      documents: view.documents.filter(d => !d.recommendationId || accessibleIds.has(d.recommendationId)),
+    };
+  }) : model.state.cases;
   const c = cabinetCases.find((item) => item.id === model.route.caseId);
   const visibleCases = cabinetCases.filter((item) => caseVisibleToRole(item, model.role) && !(authority==="kvga" && actor.includes("-") && !item.requests.length));
+  const openedDoc = dialog?.type==="document" ? dialog.document : undefined;
+  const linkedRec = openedDoc?.recommendationId ? visibleRecommendations.find(r=>r.id===openedDoc.recommendationId) : undefined;
+  const openedLetter = openedDoc?.kind==="recommendation" ? linkedRec?.letter :
+    openedDoc?.kind==="recommendation-response" ? linkedRec?.activity?.find(a=>a.id===openedDoc.recommendationActivityId)?.letter : undefined;
+  const canOpenRecommendation=(id:string)=>accessibleIds.has(id);
+  const openRecommendation=(id:string)=>model.navigate(canOpenRecommendation(id)?{page:"recommendation",caseId:id}:{page:"recommendations"});
   const notified = (n: DemoState["notifications"][number]) => {
+    if (authority && n.kind==="recommendation" && !n.kvgaActor) return false;
     if (!n.kvgaActor) return authority ? n.recipientRole === authority && !!n.kind : true;
     if (n.recipientRole !== authority || n.kvgaActor !== actor) return false;
+    if(n.recommendationId) return !!n.authorityInfo || canOpenRecommendation(n.recommendationId);
     return !!n.authorityInfo || cabinetCases.find(item => item.id === n.caseId)?.requests.some(
       request => !n.kvgaRequestId || request.id === n.kvgaRequestId,
     ) === true;
   };
   const notifications=model.state.notifications.filter(notified);
-  const assignments=authority ? assignmentsFor(cabinetCases,actor) : [];
+  const assignments=authority ? [
+    ...assignmentsFor(cabinetCases,actor),
+    ...recommendationAssignments(visibleRecommendations,actor),
+  ].sort((a,b)=>a.due.localeCompare(b.due)) : [];
   const canOpenRequest=(id:string,requestId?:string)=>!authority||!requestId||!!cabinetCases.find(item=>item.id===id)?.requests.some(r=>r.id===requestId);
   const activeCommissionMember =
     COMMISSION_ATTENDANCE_MEMBERS.find(
@@ -1492,6 +1500,7 @@ export default function ObjectionsModule() {
       (item) => item.id === recommendationId,
     );
     if (!recommendation) throw new Error("Рекомендация не найдена");
+    if (routedRole(recommendation)) throw Error("Ответ направляется после подписания в кабинете получателя.");
     if (
       model.role !== "demo-superuser" &&
       recommendationRecipientRole(recommendation) !== model.role
@@ -1961,9 +1970,10 @@ export default function ObjectionsModule() {
       text: `Подпишите рекомендацию или решение по её исполнению для обращения №${recommendation.caseReference}.`,
     });
     model.commit(next, "Рекомендация согласована и направлена на подписание");
+    if(model.role==="deputy")model.navigate({page:"recommendations"});
   }
 
-  function signRecommendation(recommendationId: string) {
+  function signRecommendation(recommendationId: string, selectedDeputy?:string) {
     if (!["demo-superuser", "director"].includes(model.role))
       throw new Error("Подписать рекомендацию может только директор ДАВГА");
     const next = structuredClone(model.state);
@@ -1982,9 +1992,19 @@ export default function ObjectionsModule() {
     );
     if (!caseItem) throw new Error("Обращение не найдено");
     const recipientRole = recommendationRecipientRole(recommendation);
+    const routed=routedRole(recommendation);
+    if(model.role==="director")model.navigate({page:"recommendations"});
     if (recommendation.status === "signature") {
+      if(routed==="kvga"){
+        recommendation.curatorId=caseCurator(caseItem)||selectedDeputy;
+        if(!recommendation.curatorId||!deputies.includes(recommendation.curatorId)) {
+          model.setToast("Выберите курирующего заместителя председателя КВГА.");
+          return;
+        }
+      }
       recommendation.status = "sent";
       recommendation.sentAt = next.date;
+      assignOutgoingNumber(caseItem,recommendation,next.date,next.recommendations.filter(r=>r.caseId===recommendation.caseId).indexOf(recommendation)+1);
       addRecommendationActivity(recommendation, {
         date: next.date,
         actor: ROLES[model.role],
@@ -1998,7 +2018,7 @@ export default function ObjectionsModule() {
         title: "Рекомендация подписана и направлена",
         text: `Направлена в ${recommendation.recipient}.`,
       });
-      if (recipientRole)
+      if (recipientRole && !routed)
         next.notifications.push({
           id: `recommendation-delivery-${caseItem.id}-${next.notifications.length + 1}`,
           caseId: caseItem.id,
@@ -2029,7 +2049,7 @@ export default function ObjectionsModule() {
         title: "Исполнение рекомендации возвращено на доработку",
         text: `${recommendation.returnReason || "Причина указана во вложении."} Срок: ${recommendation.revisionDueDate}.`,
       });
-      if (recipientRole)
+      if (recipientRole && !routed)
         next.notifications.push({
           id: `recommendation-revision-${caseItem.id}-${next.notifications.length + 1}`,
           caseId: caseItem.id,
@@ -2061,7 +2081,16 @@ export default function ObjectionsModule() {
       title: "Исполнение рекомендации принято",
       text: `Исполнение подтверждено: ${recommendation.executionResult || "—"}`,
     });
-    if (recipientRole)
+    const routing=recommendation.routing;
+    if(routing){
+      for(const id of new Set([routing.executor, routing.owner, responsible(recommendation),routing.signedBy])){
+        if(id)next.notifications.push({
+          id:"rec-done-"+recommendation.id+"-"+id,caseId:caseItem.id,recommendationId:recommendation.id,
+          recipientRole,recipient:staffLabel(id),kvgaActor:id,authorityInfo:true,date:next.date,read:false,kind:"recommendation",
+          text:"ДАВГА принял исполнение рекомендации по обращению № "+recommendation.caseReference+"."
+        });
+      }
+    }else if (recipientRole)
       next.notifications.push({
         id: `recommendation-executed-${caseItem.id}-${next.notifications.length + 1}`,
         caseId: caseItem.id,
@@ -2156,9 +2185,13 @@ export default function ObjectionsModule() {
       staffControl={authority && <AuthorityStaff role={authority} actor={actor} onSelect={id=>{
         model.setToast("");
         setActor(id);
+        if(model.route.page==="recommendation") {
+          const item=model.state.recommendations.find(r=>r.id===model.route.caseId);
+          if(!item || !canSeeRecommendation(item,id))model.navigate({page:"recommendations"});
+        }
         if(model.route.page==="detail" && c && !authorityView(model.state.cases.find(item=>item.id===c.id)!,id).requests.length) model.navigate({page:"registry"});
       }}/>}
-      onRoleChange={role=>{model.setRole(role);if(role==="kvga" || role==="dvga" || model.route.page==="assignments")model.navigate({page:"registry"})}}
+      onRoleChange={role=>{model.setRole(role);if(model.route.page==="recommendation"||model.route.page==="recommendations") model.navigate({page:"recommendations"}); else if(role==="kvga" || role==="dvga" || model.route.page==="assignments")model.navigate({page:"registry"})}}
       onNavigate={(next) =>
         next.page === "notifications"
           ? openNotifications()
@@ -2264,7 +2297,7 @@ export default function ObjectionsModule() {
                     meeting.completed && meeting.caseIds.includes(c.id),
                 ),
               )}
-              recommendations={model.state.recommendations}
+              recommendations={authority ? visibleRecommendations : model.state.recommendations}
               onBack={() => model.navigate({ page: "registry", registryTab: model.route.registryTab })}
               selectedRequestId={model.route.requestId}
               onTab={(tab) => model.navigate({ ...model.route, tab })}
@@ -2458,7 +2491,7 @@ export default function ObjectionsModule() {
           />
         )}
       {model.route.page === "assignments" && authority && (
-        <AuthorityAssignments rows={assignments} date={model.state.date} open={openAssignment}/>
+        <AuthorityAssignments rows={assignments} date={model.state.date} open={openAssignment} openRecommendation={openRecommendation}/>
       )}
       {model.route.page === "notifications" && (
         <NotificationsPage
@@ -2472,16 +2505,21 @@ export default function ObjectionsModule() {
           onOpenSessions={(meetingId) =>
             model.navigate({ page: "sessions", meetingId })
           }
-          onOpenRecommendations={() =>
-            model.navigate({ page: "recommendations" })
-          }
+          canOpenRecommendation={canOpenRecommendation}
+          onOpenRecommendations={id => id ? openRecommendation(id) : model.navigate({page:"recommendations"})}
           onOpenCase={openAssignment}
           canOpenRequest={canOpenRequest}
         />
       )}
       {model.route.page === "recommendations" && (
         <RecommendationsPage
-          recommendations={model.state.recommendations}
+          onDemo={authority ? ()=>{
+            const next=addRecommendationExample(model.state,authority);
+            model.commit(next,"Деморекомендация направлена на исполнение");
+            setActor(authority==="kvga"?"d2":"dvga");
+            model.navigate({page:"recommendation",caseId:next.recommendations.at(-1)!.id});
+          }:undefined}
+          recommendations={visibleRecommendations}
           role={model.role}
           onOpenRecommendation={(recommendationId) =>
             model.navigate({ page: "recommendation", caseId: recommendationId })
@@ -2490,12 +2528,32 @@ export default function ObjectionsModule() {
       )}
       {model.route.page === "recommendation" &&
         (() => {
-          const recommendation = model.state.recommendations.find(
+          const recommendation = visibleRecommendations.find(
             (item) => item.id === model.route.caseId,
           );
           return recommendation ? (
             <RecommendationDetailsPage
+              key={JSON.stringify([recommendation.id,model.role,actor])}
+              actor={authority ? actor : undefined}
+              curator={caseCurator(model.state.cases.find(item=>item.id===recommendation.caseId))}
+              onResolve={id=>{
+                if(!deputies.includes(id)||recommendation.routing||!["work","demo-superuser"].includes(model.role)) return;
+                const next=structuredClone(model.state);
+                next.recommendations.find(r=>r.id===recommendation.id)!.curatorId=id;
+                model.commit(next,"Рекомендация направлена куратору");
+              }}
+              onRoute={async cmd=>{
+                if(!authority) throw Error("Выберите кабинет получателя.");
+                const next=executeRecommendation(model.state,recommendation.id,actor,cmd);
+                const updated=next.recommendations.find(item=>item.id===recommendation.id)!;
+                const msg=cmd.kind==="sign"?"Ответ подписан и направлен в ДАВГА":cmd.kind==="save"?"Черновик сохранён":
+                  cmd.kind==="recall"?"Ответ отозван":cmd.kind==="return"?"Ответ возвращён на доработку":
+                  cmd.kind==="approve"?"Ответ согласован":cmd.kind==="submit"?(updated.routing?.review?.approvers.length?"Ответ направлен на согласование":"Ответ направлен на подписание"):"Распределение рекомендации обновлено";
+                await model.commitAuthority(next,msg);
+                if(!canSeeRecommendation(updated,actor))model.navigate({page:"recommendations"});
+              }}
               recommendation={recommendation}
+              caseItem={model.state.cases.find(item=>item.id===recommendation.caseId)}
               role={model.role}
               documents={model.state.cases.flatMap((item) => item.documents)}
               onBack={() => model.navigate({ page: "recommendations" })}
@@ -2516,7 +2574,8 @@ export default function ObjectionsModule() {
               onSign={signRecommendation}
             />
           ) : (
-            <Notice tone="amber">Рекомендация не найдена.</Notice>
+            <><Notice tone="amber">Рекомендация недоступна для выбранного сотрудника или этапа.</Notice>
+            <Button onClick={()=>model.navigate({page:"recommendations"})}>К рекомендациям</Button></>
           );
         })()}
       {model.route.page === "processes" &&
@@ -2557,7 +2616,12 @@ export default function ObjectionsModule() {
           }
         />
       )}
-      {dialog?.type === "document" && c && (
+      {dialog?.type === "document" && c && openedLetter && (
+        <Modal wide title={openedDoc?.name || "Печатная форма"} onClose={close}>
+          <LetterPreview letter={openedLetter} close={close} />
+        </Modal>
+      )}
+      {dialog?.type === "document" && c && !openedLetter && (
         <DocumentModal
           c={c}
           kind={dialog.kind}

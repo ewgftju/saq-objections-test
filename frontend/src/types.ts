@@ -198,6 +198,7 @@ export interface ProtocolVersion {
 }
 
 export interface RecommendationActivity {
+  letter?: import("./modules/objections/services/recommendationLetters").RecommendationLetter;
   id: string;
   date: string;
   actor: string;
@@ -216,6 +217,10 @@ export interface RecommendationActivity {
 }
 
 export interface CaseRecommendation {
+  letter?: import("./modules/objections/services/recommendationLetters").RecommendationLetter;
+  routing?: import("./modules/objections/services/recommendationRoute").RecommendationFlow;
+  curatorId?: string;
+  originalDueDate?: string;
   id: string;
   text: string;
   recipient: string;
@@ -611,6 +616,7 @@ export interface AgendaDetails {
     | "inspection-act";
 }
 export interface CaseNotification {
+  recommendationId?: string;
   kvgaActor?: string;
   kvgaRequestId?: string;
   authorityInfo?: boolean;

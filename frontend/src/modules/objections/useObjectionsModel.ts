@@ -1,3 +1,4 @@
+import { syncRecommendations } from "./services/recommendationRoute";
 import { syncAuthorityRequests } from "./services/kvga";
 import { useEffect, useState } from "react";
 import {
@@ -211,14 +212,14 @@ export function useObjectionsModel() {
       };
     }
   });
-  const [state, setState] = useState(() => { const initial=structuredClone(loaded.state); syncAuthorityRequests(initial); return initial; });
+  const [state, setState] = useState(() => { const initial=structuredClone(loaded.state); syncAuthorityRequests(initial); syncRecommendations(initial); return initial; });
   // Снимаем задания при изменении распределения в соседней вкладке этого же макета.
   useEffect(()=>{
     const update=(event:StorageEvent)=>{
       if(event.key!==STORAGE_KEY || !event.newValue)return;
       try{
         const incoming=createDemoRepository(localStorage).load();
-        syncAuthorityRequests(incoming);
+        syncAuthorityRequests(incoming); syncRecommendations(incoming);
         setState(incoming);
       }catch{setError("Не удалось обновить данные другой вкладки.");}
     };
@@ -254,7 +255,7 @@ export function useObjectionsModel() {
   }
   function commit(next: DemoState, message: string) {
     const synchronized = synchronizeUpcomingMeetingCases(structuredClone(next));
-    syncAuthorityRequests(synchronized);
+    syncAuthorityRequests(synchronized); syncRecommendations(synchronized);
     createDemoRepository(localStorage).save(synchronized);
     setState(synchronized);
     setError("");
@@ -266,7 +267,7 @@ export function useObjectionsModel() {
       const repo=createDemoRepository(localStorage);
       const current=repo.load();
       if((current.authorityRevision||0)!==(next.authorityRevision||0)){
-        syncAuthorityRequests(current);
+        syncAuthorityRequests(current); syncRecommendations(current);
         setState(current);
         throw Error("Статус запроса изменён. Проверьте текущее назначение.");
       }

@@ -1,3 +1,4 @@
+import { outgoingLetter } from "./recommendationLetters";
 import { checkResponse, distribution, routeResponse, logAuthority } from "./kvga";
 import { kvgaPrintPerson, staffLabel } from "./authorityDirectory";
 import { applicantNameFieldLabel, appealLanguage, selectedLanguages, pointText, certificatePointTitle, protocolPointTitle, protocolIssuesWithTitles, certificateStatementSource, protocolStatementTranslation, certificateApplicantArgumentTranslation, protocolApplicantArgumentTranslation, LANGUAGE_LABELS, localizedCase, kazakhApplicantName, isAuditReport } from "./documentLanguage";
@@ -3072,6 +3073,7 @@ export function applyAction(
       const recommendationId = `recommendation-${c.id}-${next.recommendations.length + 1}`;
       next.recommendations.push({
         id: recommendationId,
+        letter:channel==="saq" ? outgoingLetter(c,recipientRole||recipient,recommendationText):undefined,
         text: recommendationText,
         recipient,
         recipientRole,
@@ -3114,6 +3116,7 @@ export function applyAction(
             : ""
         }`,
       );
+      c.documents[c.documents.length-1].recommendationId = recommendationId;
       if (channel === "saq") {
         next.notifications.push({
           id: `recommendation-${c.id}-${next.notifications.length + 1}`,

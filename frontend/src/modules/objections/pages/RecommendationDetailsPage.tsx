@@ -1,3 +1,5 @@
+import {RecommendationPrint} from "../components/RecommendationPrint";
+import {outgoingLetter,recommendationNumber} from "../services/recommendationLetters";
 import { useMemo, useState } from "react";
 import { Button, Modal, PageHeading } from "../../../components/ui";
 import { ROLES } from "../../../data/constants";
@@ -9,21 +11,18 @@ import {
   recommendationStatusTone,
 } from "../recommendationPresentation";
 
-const EXECUTION_RESULT_OPTIONS = [
-  "Признано соответствующим замечаниям/не соответствующим стандартам государственного аудита по итогу контроля качества второго уровня.",
-  "Осуществляется перепроверка.",
-  "Дисциплинарная ответственность и иные меры реагирования.",
-  "Техническая учеба.",
-  "Изменения в НПА.",
-  "Другое",
-] as const;
+import { EXECUTION_RESULT_OPTIONS } from "../recommendationPresentation";
+import { deputies,person,unitById } from "../services/authorityDirectory";
+import { routedRole,responsible,stage, type RouteAction } from "../services/recommendationRoute";
+import { RecommendationPanel } from "../components/RecommendationPanel";
 
 export default function RecommendationDetailsPage({
   recommendation, role, documents, onBack, onOpenCase, onSubmitResponse,
   onRecordExternalResponse, onAcceptResponse, onReturnForRevision,
-  onReturnExternalForRevision, onApprove, onSign,
+  onReturnExternalForRevision, onApprove, onSign, caseItem, actor, onRoute, curator, onResolve,
 }: {
   recommendation: CaseRecommendation;
+  caseItem?: import("../../../types").ObjectionCase;
   role: Role;
   documents: CaseDocument[];
   onBack: () => void;
@@ -34,7 +33,11 @@ export default function RecommendationDetailsPage({
   onReturnForRevision: (id: string, dueDate: string, reason: string, files: File[]) => void | Promise<void>;
   onReturnExternalForRevision: (id: string, dueDate: string, reason: string, sentAt: string, registrationNumber: string, files: File[]) => void | Promise<void>;
   onApprove: (id: string) => void;
-  onSign: (id: string) => void;
+  onSign: (id: string,curator?:string) => void;
+  actor?:string;
+  onRoute?:(cmd:RouteAction)=>Promise<void>;
+  curator?:string;
+  onResolve?:(actor:string)=>void;
 }) {
   const [responseOpen, setResponseOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -42,7 +45,18 @@ export default function RecommendationDetailsPage({
   const isWork = role === "work" || role === "demo-superuser";
   const isDemo = role === "demo-superuser";
   const recipientRole = recommendationRecipientRole(recommendation);
-  const canRespond = (isDemo || role === recipientRole) && ["sent", "returned"].includes(recommendation.status) && recommendation.channel !== "external";
+  const letter=recommendation.letter || (caseItem && recommendation.channel!=="external" ?
+    {...outgoingLetter(caseItem,recipientRole||recommendation.recipient,recommendation.text,recommendation.executor),
+      date:recommendation.sentAt,number:recommendation.sentAt?recommendationNumber(recommendation):undefined} : undefined);
+  const [picked,setPicked]=useState("");
+  const managed=routedRole(recommendation);
+  const routing=recommendation.routing;
+  const selected=curator||picked;
+  const chooseDeputy=managed==="kvga" && !curator && !routing && (
+    recommendation.status==="signature" && (role==="director"||isDemo) ||
+    isWork && ["sent","returned"].includes(recommendation.status));
+  const internal=!!(actor && managed===role && routing && onRoute);
+  const canRespond = !managed && (isDemo || role === recipientRole) && ["sent", "returned"].includes(recommendation.status) && recommendation.channel !== "external";
   const canRecordExternalResponse = isWork && recommendation.channel === "external" && ["sent", "returned"].includes(recommendation.status);
   const canReview = isWork && recommendation.status === "answered";
   const canApprove = (role === "deputy" || isDemo) && ["approval", "acceptance_approval", "return_approval"].includes(recommendation.status);
@@ -74,30 +88,46 @@ export default function RecommendationDetailsPage({
   }, [recommendation]);
 
   const filesFor = (activityId: string, type: string) => recommendationDocuments.filter((file) =>
-    file.recommendationActivityId === activityId || (!file.recommendationActivityId && file.kind === type),
+    file.kind === type && (!file.recommendationActivityId || file.recommendationActivityId === activityId),
   );
 
   return (
     <>
       <PageHeading
-        title={`Рекомендация № ${recommendation.id}`}
+        title={recommendation.sentAt ? `Рекомендация № ${recommendationNumber(recommendation)}` : "Проект рекомендации"}
         subtitle={`По обращению № ${recommendation.caseReference}`}
         action={<Button onClick={onBack}>Назад к рекомендациям</Button>}
       />
       <section className="recommendation-page-head">
         <div>
           <span className={`badge ${recommendationStatusTone(recommendation.status)}`}>
-            {recommendationStatusLabel(recommendation, role)}
+            {internal && stage(recommendation) || recommendationStatusLabel(recommendation, role)}
           </span>
           <p>{recommendation.text}</p>
+          {letter && <div style={{marginTop:14}}><RecommendationPrint letter={letter} label="Печатная форма рекомендации"/></div>}
+          {internal && <div className="rec-identities">
+            {responsible(recommendation)&&<div><span>Курирующий заместитель председателя</span>{person(responsible(recommendation))}</div>}
+            {routing?.owner && <div><span>{managed==="dvga"?"Руководитель ДВГА":"Ответственное управление"}</span>{unitById(routing.owner)?.name || person(routing.owner)}</div>}
+            {routing?.executor && <div><span>Исполнитель</span>{person(routing.executor)}</div>}
+            {routing?.review && <div><span>Подписант</span>{person(routing.review.signer)}</div>}
+          </div>}
+          {managed==="kvga" && curator && !routing && <p>Курирующий заместитель председателя — {person(curator)}</p>}
+          {chooseDeputy && <label className="field"><span>Курирующий заместитель председателя КВГА</span>
+            <select value={picked} onChange={e=>setPicked(e.target.value)}>
+              <option value="">Выберите заместителя</option>
+              {deputies.map(id=><option key={id} value={id}>{person(id)}</option>)}
+            </select><small>По материалам обращения не удалось однозначно определить куратора.</small>
+          </label>}
         </div>
         <div className="recommendation-current-action">
           <span>Текущее действие</span>
-          {canReview ? (reviewOpen ? <div className="recommendation-action-buttons"><small>{recommendation.channel === "external" ? "Ответ по другой системе зафиксирован ниже в хронологии." : "Ответ исполнителя открыт ниже в хронологии."}</small><Button primary onClick={() => onAcceptResponse(recommendation.id)}>Принять исполнение</Button><Button onClick={() => setReturnOpen(true)}>Вернуть на доработку</Button></div> : <Button primary onClick={() => setReviewOpen(true)}>Рассмотреть ответ</Button>)
+          {internal ? <RecommendationPanel item={recommendation} actor={actor!} act={onRoute!}/>
+          : chooseDeputy && !canSign ? <Button primary disabled={!picked} onClick={()=>onResolve?.(picked)}>Направить куратору</Button>
+          : canReview ? (reviewOpen ? <div className="recommendation-action-buttons"><small>{recommendation.channel === "external" ? "Ответ по другой системе зафиксирован ниже в хронологии." : "Ответ исполнителя открыт ниже в хронологии."}</small><Button primary onClick={() => onAcceptResponse(recommendation.id)}>Принять исполнение</Button><Button onClick={() => setReturnOpen(true)}>Вернуть на доработку</Button></div> : <Button primary onClick={() => setReviewOpen(true)}>Рассмотреть ответ</Button>)
             : canRecordExternalResponse ? <Button primary onClick={() => setResponseOpen(true)}>{recommendation.status === "returned" ? "Зафиксировать доработанное исполнение" : "Зафиксировать ответ"}</Button>
             : canRespond ? <Button primary onClick={() => setResponseOpen(true)}>{recommendation.status === "returned" ? "Доработать исполнение" : "Направить исполнение"}</Button>
             : canApprove ? <Button primary onClick={() => onApprove(recommendation.id)}>Согласовать</Button>
-            : canSign ? <Button primary onClick={() => onSign(recommendation.id)}>Подписать</Button>
+            : canSign ? <Button primary disabled={!!chooseDeputy&&!selected} onClick={() => onSign(recommendation.id,selected)}>Подписать</Button>
             : recommendation.status === "executed" ? <strong>Исполнение завершено</strong>
             : <strong>Ожидается следующий участник процесса</strong>}
         </div>
@@ -106,7 +136,7 @@ export default function RecommendationDetailsPage({
         <div><span>Кому направлена</span><strong>{recommendation.recipient}</strong></div>
         <div><span>Способ направления</span><strong>{recommendation.channel === "external" ? recommendation.deliveryPath || "Другая система" : "Кабинет SAQ"}</strong>{recommendation.registrationNumber && <small>№ {recommendation.registrationNumber}</small>}</div>
         <div><span>Дата направления</span><strong>{formatDate(recommendation.sentAt || recommendation.createdAt)}</strong></div>
-        <div><span>Срок исполнения</span><strong>{formatDate(recommendation.revisionDueDate || recommendation.dueDate)}</strong></div>
+        <div><span>Срок исполнения</span><strong>{formatDate(recommendation.revisionDueDate || recommendation.dueDate)}</strong>{recommendation.originalDueDate && recommendation.originalDueDate!==recommendation.dueDate && <small>Первоначально до {formatDate(recommendation.originalDueDate)}</small>}</div>
         <div><span>Результат исполнения</span><strong>{recommendation.executionResult || "Не указан"}</strong></div>
         <div><span>Обращение</span><Button onClick={() => onOpenCase(recommendation.caseId)}>№ {recommendation.caseReference}</Button></div>
       </section>
@@ -121,6 +151,7 @@ export default function RecommendationDetailsPage({
               <div className="recommendation-event-body">
                 <div className="recommendation-event-head"><div><h4>{event.title}</h4><span>{event.actor}</span></div><time>{formatDate(event.date)}</time></div>
                 <p>{event.text}</p>
+                {event.letter && <RecommendationPrint letter={event.letter} label="Печатная форма ответа"/>}
                 {event.executionResult && <div className="recommendation-event-fact"><span>Результат исполнения</span><strong>{event.executionResult}</strong></div>}
                 {event.dueDate && <div className="recommendation-event-fact"><span>{event.type === "return" ? "Новый срок исполнения" : "Срок исполнения"}</span><strong>{formatDate(event.dueDate)}</strong></div>}
                 {files.length > 0 && <div className="recommendation-event-files">{files.map((file, fileIndex) => file.dataUrl ? <a href={file.dataUrl} download={file.filename || file.name} key={`${file.name}-${fileIndex}`}>{file.filename || file.name}</a> : null)}</div>}

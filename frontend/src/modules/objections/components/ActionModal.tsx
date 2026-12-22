@@ -1,3 +1,5 @@
+import { LetterPreview } from "./RecommendationPrint";
+import { outgoingLetter,type RecommendationLetter } from "../services/recommendationLetters";
 import { SaqResponseModal } from "./SaqResponseModal";
 import { KvgaReview } from "./KvgaReview";
 import { person } from "../services/authorityDirectory";
@@ -546,6 +548,7 @@ function StandardActionModal({
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const [recommendationPreview,setRecommendationPreview]=useState<RecommendationLetter>();
   const [requestAttachments, setRequestAttachments] = useState<File[]>([]);
   const [conclusionFiles, setConclusionFiles] = useState<File[]>([]);
   const [recommendationChannel, setRecommendationChannel] = useState<
@@ -1017,6 +1020,14 @@ function StandardActionModal({
               </label>
             </div>
             {recommendationTextField && <Field field={recommendationTextField} />}
+            {recommendationChannel==="saq" && <Button onClick={()=>{
+              if(!formRef.current)return;
+              const form=new FormData(formRef.current);
+              setRecommendationPreview(outgoingLetter(c,String(form.get("recommendationSaqRecipient")||""),String(form.get("recommendationText")||"")));
+            }}>Печатная форма</Button>}
+            {recommendationPreview&&<Modal wide title="Рекомендация ДАВГА" onClose={()=>setRecommendationPreview(undefined)}>
+              <LetterPreview letter={recommendationPreview} close={()=>setRecommendationPreview(undefined)}/>
+            </Modal>}
             <label className="field">
               <span>Вложить файл</span>
               <input

@@ -464,3 +464,17 @@
     min-width: 560px;
   }
 }
+.rec-routing p { margin:0; line-height:1.5; overflow-wrap:anywhere; }
+.rec-routing > .text-button { justify-self:start; }
+.rec-routing .dialog-actions .button,.rec-routing .kv-actions .button,.rec-routing .saq-reply .button {width:auto;}
+.rec-routing > .button {white-space:normal;}
+
+.rec-identities {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));margin-top:18px;gap:14px 24px;padding-top:16px;border-top:1px solid var(--line-soft);line-height:1.45;}
+.rec-identities span {display:block;color:var(--muted);font-size:13px;margin-bottom:4px;}
+.rec-print {min-width:0}
+.rec-print .request-print-preview {max-height:62vh;overflow:auto;min-width:0;margin:12px 0 0;}
+.rec-routing .rec-print .kv-actions {justify-content:flex-start}
+.rec-routing .kv-form {min-width:0;grid-template-columns:minmax(0,1fr)}
+.rec-routing .kv-form .button,.rec-routing .rec-print .button {width:auto;}
+.rec-routing .saq-dialog .field {min-width:0;}
+.rec-routing .saq-dialog select {max-width:100%;}

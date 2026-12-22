@@ -1,0 +1,665 @@
+import { executionLetter, recommendationNumber } from "./recommendationLetters";
+import type {
+  CaseRecommendation as Rec,
+  DemoState,
+  ObjectionCase,
+} from "../../../types";
+import { ROLES } from "../../../data/constants";
+import { formatDate } from "../../../utils/dateFormat";
+import { recommendationRecipientRole } from "../recommendationPresentation";
+import {
+  deputies,
+  dvgaHead,
+  historyPerson,
+  person,
+  staffLabel,
+  staffOf,
+  unitById,
+} from "./authorityDirectory";
+import { recipients, roundNumber, type Distribution } from "./kvga";
+import { distributionLabel } from "./kvgaHistory";
+
+export type Execution = {
+  text: string;
+  result: string;
+  files: { name: string; dataUrl: string }[];
+  signer: string;
+  approvers: string[];
+};
+export type RecommendationFlow = Distribution & {
+  draft?: Execution;
+  signedBy?: string;
+  lastReturn?: number;
+};
+export type RouteAction =
+  | { kind: "assign"; targets: string[] }
+  | { kind: "accept" | "cancel" | "approve" | "sign" }
+  | { kind: "reject" | "recall" | "return" | "declineTransfer"; reason: string }
+  | { kind: "appoint" | "change" | "transfer"; to: string; reason?: string }
+  | { kind: "save" | "submit"; draft: Execution };
+
+export function routedRole(r: Rec) {
+  const role = recommendationRecipientRole(r);
+  if (r.channel !== "external" && (role === "kvga" || role === "dvga"))
+    return role;
+}
+
+// Приоритет у фактического исполнителя основного запроса. Подписант мог быть другим.
+export function caseCurator(c?: ObjectionCase) {
+  if (!c) return;
+  const requests = c.requests.filter(
+    (q) => q.kvga?.owner && q.responseSigned && !q.cancelled,
+  );
+  const main = requests.filter((q) => q.template !== "other");
+  const ids = new Set(
+    (main.length ? main : requests)
+      .map((q) => unitById(q.kvga?.owner)?.deputy)
+      .filter(Boolean),
+  );
+  if (ids.size) return ids.size === 1 ? [...ids][0] : undefined;
+  return unitById(c.document.kvgaUnitId)?.deputy;
+}
+export function responsible(r: Rec) {
+  const f = r.routing;
+  return f?.owner ? unitById(f.owner)?.deputy : f?.direct;
+}
+export function canSeeRecommendation(r: Rec, actor: string) {
+  const f = r.routing;
+  if (!f) return false;
+  return recipients(f).includes(actor) || f.signedBy === actor;
+}
+export function activeExecution(r: Rec) {
+  return r.status === "sent" || r.status === "returned";
+}
+export function reviewer(f: RecommendationFlow) {
+  const v = f.review;
+  return v && (v.approvers[v.approved] || v.signer);
+}
+export function stage(r: Rec) {
+  const f = r.routing;
+  if (!f || !activeExecution(r)) return;
+  if (!f.owner)
+    return f.direct && f.assignments[f.direct]?.length
+      ? "На рассмотрении управления"
+      : f.redistributionCount
+        ? distributionLabel(roundNumber(f))
+        : "Распределение";
+  if (f.transfer) return "На перенаправлении";
+  if (!f.executor) return "Назначение исполнителя";
+  if (f.review)
+    return f.review.approved < f.review.approvers.length
+      ? "Согласование ответа"
+      : "Подписание ответа";
+  return f.revisionReason ? "На доработке" : "На исполнении";
+}
+function jobs(r: Rec): { actor: string; label: string; reason?: string }[] {
+  const f = r.routing;
+  if (!f || !activeExecution(r)) return [];
+  if (!f.owner && f.direct) {
+    const heads = f.assignments[f.direct];
+    return heads?.length
+      ? heads.map((actor) => ({ actor, label: "Рассмотреть рекомендацию" }))
+      : [
+          {
+            actor: f.direct,
+            label: f.redistributionCount
+              ? "Повторно распределить рекомендацию № " + f.redistributionCount
+              : "Распределить рекомендацию",
+            reason: f.redistributionCount
+              ? "Все назначенные руководители отклонили рекомендацию. Причины указаны в истории."
+              : undefined,
+          },
+        ];
+  }
+  if (f.transfer)
+    return [
+      {
+        actor: f.transfer.unit,
+        label: "Рассмотреть перенаправление",
+        reason: f.transfer.reason,
+      },
+    ];
+  if (f.owner && !f.executor)
+    return [{ actor: f.owner, label: "Назначить исполнителя" }];
+  if (f.review)
+    return [
+      {
+        actor: reviewer(f)!,
+        label:
+          f.review.approved < f.review.approvers.length
+            ? "Согласовать ответ"
+            : "Подписать ответ",
+      },
+    ];
+  return f.executor
+    ? [
+        {
+          actor: f.executor,
+          label: f.revisionReason ? "Доработать ответ" : "Подготовить ответ",
+          reason: f.revisionReason,
+        },
+      ]
+    : [];
+}
+export const recommendationDue = (r: Rec) =>
+  r.revisionDueDate || r.dueDate || "";
+export function recommendationAssignments(items: Rec[], actor: string) {
+  return items.flatMap((r) =>
+    jobs(r)
+      .filter((j) => j.actor === actor)
+      .map((j) => ({
+        caseId: r.caseId,
+        appeal: r.caseReference,
+        requestId: r.id,
+        recommendationId: r.id,
+        number: recommendationNumber(r),
+        requestType: "Рекомендация",
+        due: recommendationDue(r),
+        label: j.label,
+        reason: j.reason,
+      })),
+  );
+}
+function record(
+  s: DemoState,
+  r: Rec,
+  id: string,
+  text: string,
+  rejectionReason?: string,
+) {
+  const f = r.routing!;
+  f.events.push({
+    date: s.date,
+    time: new Date().toLocaleTimeString("ru-RU"),
+    actor: historyPerson(id),
+    round: roundNumber(f),
+    text,
+    rejectionReason,
+  });
+  f.revision = (f.revision || 0) + 1;
+}
+function notice(
+  s: DemoState,
+  r: Rec,
+  ids: (string | undefined)[],
+  message: string,
+  task = false,
+) {
+  const due = recommendationDue(r);
+  for (const actor of new Set(ids)) {
+    if (!actor) continue;
+    s.notifications.push({
+      id: "rec-" + r.id + "-" + s.notifications.length,
+      caseId: r.caseId,
+      recommendationId: r.id,
+      recipientRole: routedRole(r),
+      recipient: staffLabel(actor),
+      kvgaActor: actor,
+      authorityInfo: !task,
+      date: s.date,
+      read: false,
+      kind: "recommendation",
+      text:
+        "Обращение № " +
+        r.caseReference +
+        " · Рекомендация № " +
+        recommendationNumber(r) +
+        (due ? " · Исполнить до " + formatDate(due) : "") +
+        ". " +
+        message,
+    });
+  }
+}
+function syncJobs(s: DemoState, r: Rec) {
+  const f = r.routing!;
+  f.notifiedTasks = jobs(r).map((j) => {
+    const key = JSON.stringify([
+      j.actor,
+      j.label,
+      roundNumber(f),
+      r.responseVersion || 0,
+    ]);
+    if (!f.notifiedTasks?.includes(key))
+      notice(s, r, [j.actor], j.label + ". " + (j.reason || ""), true);
+    return key;
+  });
+}
+
+export function syncRecommendations(s: DemoState) {
+  for (const r of s.recommendations || []) {
+    const role = routedRole(r);
+    if (!role || (!activeExecution(r) && !r.answeredAt)) continue;
+    const c = s.cases.find((item) => item.id === r.caseId);
+    if (!c) continue;
+    if (!r.routing) {
+      const dvga = role === "dvga";
+      const deputy = dvga ? undefined : caseCurator(c) || r.curatorId;
+      if (!dvga && (!deputy || !deputies.includes(deputy))) continue;
+      r.originalDueDate ??= r.dueDate;
+      r.routing = {
+        direct: deputy,
+        deputies: deputy ? [deputy] : [],
+        owner: dvga ? dvgaHead : undefined,
+        assignments: {},
+        declined: {},
+        returns: {},
+        events: [],
+      };
+      if (activeExecution(r))
+        record(
+          s,
+          r,
+          "Система",
+          "Рекомендация поступила на исполнение. Получатель — " +
+            staffLabel(deputy || dvgaHead) +
+            ".",
+        );
+    }
+    const f = r.routing;
+    if (r.status === "returned" && f.lastReturn !== (r.responseVersion || 0)) {
+      f.lastReturn = r.responseVersion || 0;
+      f.revisionReason =
+        r.returnReason || "Причина возврата указана во вложении.";
+      const event = r.activity?.filter((a) => a.type === "response").at(-1);
+      if (f.executor)
+        f.draft = {
+          result: r.executionResult || "",
+          text: r.answer,
+          approvers: [],
+          signer: responsible(r) || dvgaHead,
+          files: c.documents
+            .filter(
+              (d) =>
+                d.recommendationId === r.id &&
+                d.kind === "recommendation-response-attachment" &&
+                d.recommendationActivityId === event?.id &&
+                d.dataUrl,
+            )
+            .map((d) => ({ name: d.filename || d.name, dataUrl: d.dataUrl! })),
+        };
+      record(
+        s,
+        r,
+        "Система",
+        "ДАВГА вернул исполнение на доработку. " + f.revisionReason,
+      );
+    }
+    syncJobs(s, r);
+  }
+}
+
+function check(
+  ok: unknown,
+  msg = "Действие недоступно. Проверьте назначение и этап исполнения.",
+): asserts ok {
+  if (!ok) throw Error(msg);
+}
+
+function deliver(s: DemoState, r: Rec, c: ObjectionCase, actor: string) {
+  const f = r.routing!,
+    draft = f.draft!;
+  const name = historyPerson(actor);
+  r.status = "answered";
+  r.answer = draft.text;
+  r.executionResult = draft.result;
+  r.answeredAt = s.date;
+  r.responseVersion = (r.responseVersion || 0) + 1;
+  const activityId = r.id + "-response-" + r.responseVersion;
+  const letter = {
+    ...executionLetter(draft.text, f.executor!, actor),
+    date: s.date,
+    number:
+      recommendationNumber(r) +
+      "-О" +
+      (r.responseVersion > 1 ? "-" + r.responseVersion : ""),
+  };
+  c.documents.push({
+    kind: "recommendation-response",
+    name: "Ответ об исполнении № " + letter.number,
+    text: draft.text,
+    date: s.date,
+    author: name,
+    recommendationId: r.id,
+    recommendationActivityId: activityId,
+  });
+  (r.activity ??= []).push({
+    id: activityId,
+    date: s.date,
+    type: "response",
+    letter,
+    actor:
+      "Исполнитель — " + historyPerson(f.executor!) + ". Подписант — " + name,
+    title:
+      r.responseVersion === 1
+        ? "Исполнение рекомендации направлено"
+        : "Повторное исполнение № " + r.responseVersion,
+    text: draft.text,
+    executionResult: draft.result,
+  });
+  for (const file of draft.files)
+    c.documents.push({
+      name: file.name,
+      filename: file.name,
+      kind: "recommendation-response-attachment",
+      text: "Вложение к ответу на рекомендацию",
+      author: name,
+      date: s.date,
+      dataUrl: file.dataUrl,
+      recommendationId: r.id,
+      recommendationActivityId: activityId,
+    });
+  c.history.push({
+    date: s.date,
+    actor: name,
+    title: "Направлен ответ на рекомендацию",
+    text: draft.result,
+  });
+  s.notifications.push({
+    id: activityId + "-work",
+    caseId: c.id,
+    recommendationId: r.id,
+    recipient: ROLES.work,
+    recipientRole: "work",
+    kind: "recommendation-response",
+    date: s.date,
+    read: false,
+    text:
+      "Поступил ответ на рекомендацию по обращению № " + r.caseReference + ".",
+  });
+  f.signedBy = actor;
+  record(
+    s,
+    r,
+    actor,
+    "Ответ подписан и направлен в ДАВГА. Редакция № " + r.responseVersion + ".",
+  );
+  notice(
+    s,
+    r,
+    [f.executor, f.owner, responsible(r)].filter((id) => id !== actor),
+    "Ответ подписан и направлен в ДАВГА.",
+  );
+  delete f.review;
+  delete f.draft;
+}
+
+export function executeRecommendation(
+  state: DemoState,
+  id: string,
+  actor: string,
+  cmd: RouteAction,
+) {
+  const s = structuredClone(state);
+  const r = s.recommendations.find((x) => x.id === id);
+  check(
+    r &&
+      routedRole(r) &&
+      activeExecution(r) &&
+      r.routing &&
+      canSeeRecommendation(r, actor),
+  );
+  const f = r.routing,
+    dvga = routedRole(r) === "dvga",
+    c = s.cases.find((item) => item.id === r.caseId);
+  check(c);
+  const reason = "reason" in cmd ? cmd.reason?.trim() || "" : "";
+  if (
+    [
+      "recall",
+      "return",
+      "reject",
+      "change",
+      "transfer",
+      "declineTransfer",
+    ].includes(cmd.kind)
+  )
+    check(reason, "Укажите причину.");
+  const owner = f.owner,
+    executor = f.executor,
+    curator = responsible(r);
+  const heads = f.direct ? f.assignments[f.direct] || [] : [];
+  const log = (text: string, why?: string) => record(s, r, actor, text, why);
+  const info = (ids: (string | undefined)[], msg: string) =>
+    notice(
+      s,
+      r,
+      ids.filter((i) => i !== actor),
+      msg,
+    );
+  if (f.review)
+    check(
+      ["approve", "sign", "recall", "return"].includes(cmd.kind),
+      "Ответ уже направлен. Сначала требуется отзыв или возврат на доработку.",
+    );
+  if (f.transfer)
+    check(
+      ["accept", "declineTransfer", "cancel", "save"].includes(cmd.kind),
+      "Дождитесь решения принимающего управления.",
+    );
+  switch (cmd.kind) {
+    case "assign": {
+      check(
+        !owner &&
+          f.direct === actor &&
+          cmd.targets.length &&
+          cmd.targets.every((t) => unitById(t)?.deputy === actor),
+      );
+      const selected = [...new Set(cmd.targets)];
+      info(
+        heads.filter((a) => !selected.includes(a)),
+        "Распределение изменено. Поручение снято.",
+      );
+      f.assignments[actor] = selected;
+      log(
+        "Рекомендация направлена в " +
+          selected.map((id) => unitById(id)!.name).join(", ") +
+          ".",
+      );
+      break;
+    }
+    case "reject": {
+      check(!owner && f.direct && heads.includes(actor));
+      f.assignments[f.direct] = heads.filter((id) => id !== actor);
+      log("Рекомендация отклонена", reason);
+      if (heads.length === 1) {
+        f.redistributionCount = (f.redistributionCount || 0) + 1;
+        record(
+          s,
+          r,
+          "Система",
+          "Все управления отклонили рекомендацию. Поручение возвращено курирующему заместителю председателя.",
+        );
+      } else
+        info(
+          [curator],
+          "Руководитель управления отклонил рекомендацию. Причина указана в истории.",
+        );
+      break;
+    }
+    case "accept": {
+      const unit = unitById(actor);
+      check(
+        unit &&
+          (f.transfer
+            ? f.transfer.unit === actor
+            : !owner && heads.includes(actor)),
+      );
+      const transferred = !!f.transfer;
+      info(
+        [...heads, owner, curator, unit.deputy, executor],
+        (transferred
+          ? "Передача подтверждена. "
+          : "Рекомендация принята в работу. ") +
+          "Ответственное управление — " +
+          unit.short +
+          ".",
+      );
+      f.owner = actor;
+      f.assignments = {};
+      delete f.transfer;
+      delete f.draft;
+      delete f.executor;
+      delete f.signedBy;
+      log(
+        (transferred
+          ? "Подтверждена передача из управления «" +
+            unitById(owner)?.short +
+            "». "
+          : "") +
+          "Рекомендация принята в работу. " +
+          unit.name +
+          ".",
+      );
+      break;
+    }
+    case "appoint":
+    case "change": {
+      check(
+        actor === owner &&
+          !!executor === (cmd.kind === "change") &&
+          cmd.to !== executor &&
+          (cmd.to === owner || staffOf(actor).some((x) => x.id === cmd.to)),
+      );
+      if (executor) {
+        info([executor], "Исполнитель изменён. Поручение снято.");
+        if (!dvga) delete f.draft;
+        else if (f.draft)
+          f.draft.approvers = f.draft.approvers.filter((a) => a !== cmd.to);
+      }
+      f.executor = cmd.to;
+      log(
+        executor
+          ? "Исполнитель изменён. " +
+              person(executor) +
+              " → " +
+              person(cmd.to) +
+              ". Причина — " +
+              reason
+          : "Назначен исполнитель — " + person(cmd.to) + ".",
+      );
+      break;
+    }
+    case "transfer": {
+      check(!dvga && owner === actor && unitById(cmd.to) && cmd.to !== owner);
+      f.transfer = { unit: cmd.to, reason };
+      log(
+        "Предложена передача в управление «" +
+          unitById(cmd.to)?.short +
+          "». " +
+          reason,
+      );
+      info(
+        [executor],
+        "До решения принимающего управления направление ответа заблокировано. Черновик можно сохранить.",
+      );
+      break;
+    }
+    case "cancel":
+    case "declineTransfer": {
+      check(
+        f.transfer &&
+          (cmd.kind === "cancel" ? actor === owner : actor === f.transfer.unit),
+      );
+      const msg =
+        cmd.kind === "cancel"
+          ? "Перенаправление отменено."
+          : "Перенаправление отклонено. " + reason;
+      info(
+        [
+          owner,
+          executor,
+          curator,
+          f.transfer.unit,
+          unitById(f.transfer.unit)?.deputy,
+        ],
+        msg,
+      );
+      log(msg);
+      delete f.transfer;
+      break;
+    }
+    case "save":
+    case "submit": {
+      check(actor === executor && owner);
+      const d = structuredClone(cmd.draft);
+      f.draft = d;
+      if (cmd.kind === "save") {
+        log("Сохранён черновик ответа. Приложений — " + d.files.length + ".");
+        break;
+      }
+      check(
+        d.text.trim() && d.result.trim(),
+        "Укажите результат исполнения и заполните ответ.",
+      );
+      check(
+        dvga ? d.signer === dvgaHead : deputies.includes(d.signer),
+        "Выберите подписанта.",
+      );
+      check(
+        new Set(d.approvers).size === d.approvers.length &&
+          d.approvers.every(
+            (a) =>
+              a !== actor &&
+              (dvga
+                ? staffOf(dvgaHead).some((x) => x.id === a)
+                : !!unitById(a)),
+          ),
+        "Проверьте список согласующих.",
+      );
+      f.review = { approvers: d.approvers, signer: d.signer, approved: 0 };
+      delete f.revisionReason;
+      log(
+        (d.approvers.length
+          ? "Направлено на согласование — " +
+            d.approvers.map(person).join(", ") +
+            ". "
+          : "Направлено на подписание. ") +
+          "Подписант — " +
+          person(d.signer) +
+          ".",
+      );
+      break;
+    }
+    case "recall":
+    case "return": {
+      const old = reviewer(f);
+      check(
+        f.review &&
+          (cmd.kind === "recall" ? actor === executor : actor === old),
+      );
+      f.revisionReason = reason;
+      const msg =
+        (cmd.kind === "recall"
+          ? "Ответ отозван. "
+          : "Ответ возвращён на доработку. ") +
+        "Причина — " +
+        reason;
+      if (cmd.kind === "recall") info([old], "Поручение закрыто. " + msg);
+      delete f.review;
+      log(msg);
+      break;
+    }
+    case "approve": {
+      check(f.review && f.review.approvers[f.review.approved] === actor);
+      f.review.approved++;
+      log(
+        "Ответ согласован. Следующий получатель — " +
+          staffLabel(reviewer(f)!) +
+          ".",
+      );
+      break;
+    }
+    case "sign": {
+      check(
+        f.draft &&
+          f.review &&
+          f.review.approved === f.review.approvers.length &&
+          actor === f.review.signer,
+      );
+      deliver(s, r, c, actor);
+      break;
+    }
+  }
+  syncJobs(s, r);
+  return s;
+}

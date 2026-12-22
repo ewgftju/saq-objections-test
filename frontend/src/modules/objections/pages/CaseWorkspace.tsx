@@ -1346,6 +1346,7 @@ export default function CaseWorkspace({
                         const recommendations = c.documents.filter((document) =>
                           [
                             "recommendation",
+                            "recommendation-response",
                             "recommendation-attachment",
                             "recommendation-response-attachment",
                           ].includes(document.kind),
@@ -1357,7 +1358,7 @@ export default function CaseWorkspace({
                               {recommendations.map((document) => (
                                 <div
                                   className="request-document-row"
-                                  key={`${document.name}-${document.date}`}
+                                  key={[document.recommendationId,document.recommendationActivityId,document.name,document.date].join("-")}
                                 >
                                   <span>
                                     {document.name}

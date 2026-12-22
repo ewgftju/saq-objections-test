@@ -1,4 +1,5 @@
-import { Notice, PageHeading } from "../../../components/ui";
+import { stage } from "../services/recommendationRoute";
+import { Button,Notice, PageHeading } from "../../../components/ui";
 import type { CaseRecommendation, Role } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
 import {
@@ -10,9 +11,10 @@ import {
 export default function RecommendationsPage({
   recommendations,
   role,
-  onOpenRecommendation,
+  onOpenRecommendation,onDemo,
 }: {
   recommendations: CaseRecommendation[];
+  onDemo?:()=>void;
   role: Role;
   onOpenRecommendation: (recommendationId: string) => void;
 }) {
@@ -25,6 +27,7 @@ export default function RecommendationsPage({
     <>
       <PageHeading
         title="Рекомендации"
+        action={onDemo&&<Button onClick={onDemo}>Добавить деморекомендацию</Button>}
         subtitle={
           isWork
             ? "Направленные рекомендации и контроль их исполнения"
@@ -57,7 +60,7 @@ export default function RecommendationsPage({
                   <tr key={recommendation.id}>
                     <td>
                       <div className="recommendation-open-cell">
-                        <strong>№ {index + 1}</strong>
+                        <strong>№ {recommendation.letter?.number || index + 1}</strong>
                         <button
                           type="button"
                           className="recommendation-open-link"
@@ -81,7 +84,7 @@ export default function RecommendationsPage({
                     <td>{recommendation.caseReference}</td>
                     <td>
                       <span className={`badge ${recommendationStatusTone(recommendation.status)}`}>
-                        {recommendationStatusLabel(recommendation, role)}
+                        {(role==="kvga"||role==="dvga") && stage(recommendation) || recommendationStatusLabel(recommendation, role)}
                       </span>
                     </td>
                   </tr>

@@ -47,3 +47,12 @@ export function visibleForRole(recommendation: CaseRecommendation, role: Role) {
   return ["sent", "answered", "returned", "executed"].includes(recommendation.status) &&
     (recommendationRecipientRole(recommendation) === role || recommendation.recipient === ROLES[role]);
 }
+
+export const EXECUTION_RESULT_OPTIONS = [
+  "Признано соответствующим замечаниям/не соответствующим стандартам государственного аудита по итогу контроля качества второго уровня.",
+  "Осуществляется перепроверка.",
+  "Дисциплинарная ответственность и иные меры реагирования.",
+  "Техническая учеба.",
+  "Изменения в НПА.",
+  "Другое",
+] as const;
