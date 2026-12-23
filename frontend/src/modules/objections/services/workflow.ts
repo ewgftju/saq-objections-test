@@ -3120,6 +3120,7 @@ export function applyAction(
       if (channel === "saq") {
         next.notifications.push({
           id: `recommendation-${c.id}-${next.notifications.length + 1}`,
+          recommendationId,
           caseId: c.id,
           recipient: ROLES.deputy,
           recipientRole: "deputy",

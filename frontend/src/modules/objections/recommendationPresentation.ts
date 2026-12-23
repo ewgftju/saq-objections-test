@@ -1,7 +1,10 @@
 import { ROLES } from "../../data/constants";
 import type { CaseRecommendation, Role } from "../../types";
 
-export const RECOMMENDATION_STATUS_LABELS: Record<CaseRecommendation["status"], string> = {
+export const RECOMMENDATION_STATUS_LABELS: Record<
+  CaseRecommendation["status"],
+  string
+> = {
   approval: "На согласовании",
   signature: "На подписании",
   sent: "Направлена",
@@ -16,22 +19,35 @@ export const RECOMMENDATION_STATUS_LABELS: Record<CaseRecommendation["status"], 
 
 export function recommendationStatusTone(status: CaseRecommendation["status"]) {
   if (status === "executed") return "green";
-  if (["returned", "return_approval", "return_signature"].includes(status)) return "amber";
+  if (["returned", "return_approval", "return_signature"].includes(status))
+    return "amber";
   return "blue";
 }
 
-export function recommendationRecipientRole(recommendation: CaseRecommendation): Role | undefined {
+export function recommendationRecipientRole(
+  recommendation: CaseRecommendation,
+): Role | undefined {
   if (recommendation.recipientRole) return recommendation.recipientRole;
   const roles: Record<string, Role> = {
-    ДВГА: "dvga", "Кабинет ДВГА": "dvga", КВГА: "kvga", "Кабинет КВГА": "kvga",
-    Объект: "subject", "Кабинет Объекта": "subject",
-    "Вышестоящий орган": "higher", "Кабинет вышестоящего органа": "higher",
+    ДВГА: "dvga",
+    "Кабинет ДВГА": "dvga",
+    КВГА: "kvga",
+    "Кабинет КВГА": "kvga",
+    Объект: "subject",
+    "Кабинет Объекта": "subject",
+    "Вышестоящий орган": "higher",
+    "Кабинет вышестоящего органа": "higher",
   };
   return roles[recommendation.recipient];
 }
 
-export function recommendationStatusLabel(recommendation: CaseRecommendation, role: Role) {
+export function recommendationStatusLabel(
+  recommendation: CaseRecommendation,
+  role: Role,
+) {
   if (role === recommendationRecipientRole(recommendation)) {
+    if (/^(acceptance|return)_/.test(recommendation.status))
+      return "Ответ направлен";
     if (recommendation.status === "sent") return "На исполнении";
     if (recommendation.status === "answered") return "Ответ направлен";
   }
@@ -42,10 +58,14 @@ export function recommendationStatusLabel(recommendation: CaseRecommendation, ro
 
 export function visibleForRole(recommendation: CaseRecommendation, role: Role) {
   if (role === "demo-superuser" || role === "work") return true;
-  if (role === "deputy") return ["approval", "acceptance_approval", "return_approval"].includes(recommendation.status);
-  if (role === "director") return ["signature", "acceptance_signature", "return_signature"].includes(recommendation.status);
-  return ["sent", "answered", "returned", "executed"].includes(recommendation.status) &&
-    (recommendationRecipientRole(recommendation) === role || recommendation.recipient === ROLES[role]);
+  if (recommendation.channel === "external") return false;
+  if (role === "deputy") return true;
+  if (role === "director") return recommendation.status !== "approval";
+  return (
+    !["approval", "signature"].includes(recommendation.status) &&
+    (recommendationRecipientRole(recommendation) === role ||
+      recommendation.recipient === ROLES[role])
+  );
 }
 
 export const EXECUTION_RESULT_OPTIONS = [

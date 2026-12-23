@@ -198,6 +198,7 @@ export interface ProtocolVersion {
 }
 
 export interface RecommendationActivity {
+  sourceId?: string;
   letter?: import("./modules/objections/services/recommendationLetters").RecommendationLetter;
   id: string;
   date: string;
@@ -208,6 +209,7 @@ export interface RecommendationActivity {
     | "signed"
     | "response"
     | "acceptance"
+    | "returnDraft"
     | "return"
     | "executed";
   title: string;

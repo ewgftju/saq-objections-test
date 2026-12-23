@@ -21,7 +21,6 @@ import {
   type RouteAction,
 } from "../services/recommendationRoute";
 import { AuthorityReviewFields } from "./AuthorityReviewFields";
-import { KvgaHistory } from "./KvgaHistory";
 import { SaqAttachment } from "./SaqAttachment";
 
 type Props = {
@@ -50,7 +49,7 @@ const titles: Record<Kind, string> = {
 export function RecommendationPanel({ item: r, actor, act }: Props) {
   const f = r.routing!,
     dvga = routedRole(r) === "dvga";
-  const [kind, setKind] = useState<Kind | "history">();
+  const [kind, setKind] = useState<Kind>();
   const [targets, setTargets] = useState<string[]>([]);
   const [to, setTo] = useState("");
   const [reason, setReason] = useState("");
@@ -146,14 +145,7 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
     }
   }
   const confirm = () => {
-    if (
-      !kind ||
-      kind === "history" ||
-      kind === "submit" ||
-      kind === "save" ||
-      disabled
-    )
-      return;
+    if (!kind || kind === "submit" || kind === "save" || disabled) return;
     switch (kind) {
       case "assign":
         return perform({ kind, targets });
@@ -170,55 +162,13 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
         return perform({ kind });
     }
   };
-  const waiting = task
-    ? (agreement ? "Согласующий" : "Подписант") + " — " + person(task)
-    : f.transfer
-      ? "Ожидается решение управления «" +
-        unitById(f.transfer.unit)?.short +
-        "»."
-      : f.executor
-        ? "Исполнитель — " + person(f.executor)
-        : f.owner
-          ? "Назначение исполнителя — " + person(f.owner)
-          : selected.length
-            ? "Ожидается решение руководителей управлений."
-            : "Определите ответственное управление.";
   return (
     <div className="recommendation-action-buttons rec-routing">
-      {live &&
-        !f.owner &&
-        f.direct === actor &&
-        selected.length === 0 &&
-        !!f.redistributionCount && (
-          <p>
-            Все выбранные управления отклонили рекомендацию. Причины указаны в
-            истории.
-          </p>
-        )}
-      {incoming && (
-        <p>
-          Передача из управления «{unitById(f.owner)?.short}».{" "}
-          {f.transfer?.reason}
-        </p>
-      )}
-      {live &&
-        (task || f.executor || f.transfer || selected.length > 0) &&
-        !incoming && <p>{waiting}</p>}
-      {live && f.revisionReason && !incoming && (
-        <Notice tone="amber">{f.revisionReason}</Notice>
-      )}
       {live && assigned && f.transfer && (
         <p>
           До решения о передаче можно сохранить черновик. Направление ответа
           временно недоступно.
         </p>
-      )}
-      {!live && (
-        <strong>
-          {r.status === "executed"
-            ? "Исполнение завершено"
-            : "Ответ направлен в ДАВГА"}
-        </strong>
       )}
       {options.map((k, i) => (
         <Button
@@ -229,208 +179,190 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
           {labels[k]}
         </Button>
       ))}
-      <button
-        type="button"
-        className="text-button"
-        onClick={() => setKind("history")}
-      >
-        Вся история
-      </button>
-      {kind === "history" && (
-        <Modal title="История исполнения рекомендации" onClose={close}>
-          <KvgaHistory flow={f} dvga={dvga} />
-          <div className="dialog-actions">
-            <Button onClick={close}>Закрыть</Button>
-          </div>
-        </Modal>
-      )}
       {kind === "submit" && options.includes("submit") && (
         <ExecutionForm item={r} act={act} actor={actor} close={close} />
       )}
-      {kind &&
-        kind !== "history" &&
-        kind !== "submit" &&
-        options.includes(kind) && (
-          <Modal
-            title={labels[kind]}
-            wide={kind === "approve" || kind === "sign"}
-            onClose={close}
-          >
-            <div className="kv-form">
-              {kind === "assign" && (
-                <fieldset>
-                  <legend>
-                    Выберите одно или несколько курируемых управлений
-                  </legend>
-                  {units
-                    .filter((u) => u.deputy === actor)
-                    .map((u) => (
-                      <label key={u.id} className="kv-check">
-                        <input
-                          type="checkbox"
-                          checked={targets.includes(u.id)}
-                          onChange={(e) =>
-                            setTargets(
-                              e.target.checked
-                                ? [...targets, u.id]
-                                : targets.filter((i) => i !== u.id),
-                            )
-                          }
-                        />
-                        <span>
-                          {u.name}
-                          <small>{u.head}</small>
-                        </span>
-                      </label>
-                    ))}
-                  <p>
-                    Ответственным станет управление, которое первым примет
-                    рекомендацию в работу.
-                  </p>
-                </fieldset>
-              )}
-              {kind === "accept" && (
-                <>
-                  <Notice tone="amber">
-                    {incoming
-                      ? "После подтверждения ответственность перейдёт вашему управлению. Черновик и приложения прежнего исполнителя не передаются."
-                      : "Принимая рекомендацию, вы подтверждаете компетенцию своего управления. Поручения остальных руководителей закроются."}
-                  </Notice>
-                  <label className="kv-check">
-                    <input
-                      type="checkbox"
-                      checked={confirmed}
-                      onChange={(e) => setConfirmed(e.target.checked)}
-                    />
-                    Подтверждаю принятие рекомендации в работу
-                  </label>
-                </>
-              )}
-              {appoint && (
-                <>
-                  <label>
-                    Исполнитель
-                    <select value={to} onChange={(e) => setTo(e.target.value)}>
-                      <option value="">Выберите исполнителя</option>
-                      {[actor, ...staffOf(actor).map((p) => p.id)]
-                        .filter((id) => id !== f.executor)
-                        .map((id) => (
-                          <option key={id} value={id}>
-                            {person(id)}
-                            {id === actor ? " — назначить себя" : ""}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  {kind === "change" && (
-                    <Notice tone="amber">
-                      {dvga
-                        ? "Новый исполнитель получит сохранённый черновик с приложениями."
-                        : "При замене исполнителя черновик ответа и его приложения будут удалены."}{" "}
-                      Срок исполнения сохранится.
-                    </Notice>
-                  )}
-                </>
-              )}
-              {kind === "transfer" && (
-                <>
-                  <label>
-                    Принимающее управление
-                    <select value={to} onChange={(e) => setTo(e.target.value)}>
-                      <option value="">Выберите управление</option>
-                      {units
-                        .filter((u) => u.id !== actor)
-                        .map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} · {u.head}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <Notice tone="amber">
-                    До подтверждения передачи направление ответа будет
-                    заблокировано. При подтверждении черновик и его приложения
-                    будут удалены. Срок исполнения сохранится.
-                  </Notice>
-                </>
-              )}
-              {(kind === "approve" || kind === "sign") && f.draft && (
-                <>
-                  <strong>Результат исполнения</strong>
-                  <p>{f.draft.result}</p>
-                  <LetterPreview
-                    letter={executionLetter(
-                      f.draft.text,
-                      f.executor!,
-                      f.draft.signer,
-                    )}
-                  />
-                  {f.draft.files.map((file, i) => (
-                    <SaqAttachment
-                      key={i}
-                      name={file.name}
-                      source={file.dataUrl}
-                    />
+      {kind && kind !== "submit" && options.includes(kind) && (
+        <Modal
+          title={labels[kind]}
+          wide={kind === "approve" || kind === "sign"}
+          onClose={close}
+        >
+          <div className="kv-form">
+            {kind === "assign" && (
+              <fieldset>
+                <legend>
+                  Выберите одно или несколько курируемых управлений
+                </legend>
+                {units
+                  .filter((u) => u.deputy === actor)
+                  .map((u) => (
+                    <label key={u.id} className="kv-check">
+                      <input
+                        type="checkbox"
+                        checked={targets.includes(u.id)}
+                        onChange={(e) =>
+                          setTargets(
+                            e.target.checked
+                              ? [...targets, u.id]
+                              : targets.filter((i) => i !== u.id),
+                          )
+                        }
+                      />
+                      <span>
+                        {u.name}
+                        <small>{u.head}</small>
+                      </span>
+                    </label>
                   ))}
-                  <p>Исполнитель — {staffLabel(f.executor!)}</p>
-                  {!!f.review?.approvers.length && (
-                    <p>
-                      Согласование —{" "}
-                      {f.review.approvers
-                        .map(
-                          (id, i) =>
-                            person(id) + (i < f.review!.approved ? " ✓" : ""),
-                        )
-                        .join(" → ")}
-                    </p>
-                  )}
-                  <p>Подписант — {staffLabel(f.draft.signer)}</p>
-                  {kind === "sign" && (
-                    <Notice>
-                      Подписание ЭЦП имитируется. Ответ с приложениями поступит
-                      в ДАВГА.
-                    </Notice>
-                  )}
-                </>
-              )}
-              {reasonRequired && (
-                <label>
-                  Причина <span className="required">*</span>
-                  <textarea
-                    required
-                    rows={4}
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                  />
-                </label>
-              )}
-              {error && (
-                <p role="alert" className="form-error">
-                  {error}
+                <p>
+                  Ответственным станет управление, которое первым примет
+                  рекомендацию в работу.
                 </p>
-              )}
-              <div className="kv-actions">
-                <Button disabled={busy} onClick={close}>
-                  Отмена
-                </Button>
-                {(kind === "approve" || kind === "sign") && (
-                  <Button onClick={() => open("return")}>
-                    Вернуть на доработку
-                  </Button>
+              </fieldset>
+            )}
+            {kind === "accept" && (
+              <>
+                <Notice tone="amber">
+                  {incoming
+                    ? "После подтверждения ответственность перейдёт вашему управлению. Черновик и приложения прежнего исполнителя не передаются."
+                    : "Принимая рекомендацию, вы подтверждаете компетенцию своего управления. Поручения остальных руководителей закроются."}
+                </Notice>
+                <label className="kv-check">
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  />
+                  Подтверждаю принятие рекомендации в работу
+                </label>
+              </>
+            )}
+            {appoint && (
+              <>
+                <label>
+                  Исполнитель
+                  <select value={to} onChange={(e) => setTo(e.target.value)}>
+                    <option value="">Выберите исполнителя</option>
+                    {[actor, ...staffOf(actor).map((p) => p.id)]
+                      .filter((id) => id !== f.executor)
+                      .map((id) => (
+                        <option key={id} value={id}>
+                          {person(id)}
+                          {id === actor ? " — назначить себя" : ""}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {kind === "change" && (
+                  <Notice tone="amber">
+                    {dvga
+                      ? "Новый исполнитель получит сохранённый черновик с приложениями."
+                      : "При замене исполнителя черновик ответа и его приложения будут удалены."}{" "}
+                    Срок исполнения сохранится.
+                  </Notice>
                 )}
-                <Button primary disabled={disabled} onClick={confirm}>
-                  {kind === "sign"
-                    ? "Подписать и направить"
-                    : kind === "approve"
-                      ? "Согласовать"
-                      : kind === "assign"
-                        ? "Направить"
-                        : labels[kind]}
+              </>
+            )}
+            {kind === "transfer" && (
+              <>
+                <label>
+                  Принимающее управление
+                  <select value={to} onChange={(e) => setTo(e.target.value)}>
+                    <option value="">Выберите управление</option>
+                    {units
+                      .filter((u) => u.id !== actor)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} · {u.head}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <Notice tone="amber">
+                  До подтверждения передачи направление ответа будет
+                  заблокировано. При подтверждении черновик и его приложения
+                  будут удалены. Срок исполнения сохранится.
+                </Notice>
+              </>
+            )}
+            {(kind === "approve" || kind === "sign") && f.draft && (
+              <>
+                <strong>Результат исполнения</strong>
+                <p>{f.draft.result}</p>
+                <LetterPreview
+                  letter={executionLetter(
+                    f.draft.text,
+                    f.executor!,
+                    f.draft.signer,
+                  )}
+                />
+                {f.draft.files.map((file, i) => (
+                  <SaqAttachment
+                    key={i}
+                    name={file.name}
+                    source={file.dataUrl}
+                  />
+                ))}
+                <p>Исполнитель — {staffLabel(f.executor!)}</p>
+                {!!f.review?.approvers.length && (
+                  <p>
+                    Согласование —{" "}
+                    {f.review.approvers
+                      .map(
+                        (id, i) =>
+                          person(id) + (i < f.review!.approved ? " ✓" : ""),
+                      )
+                      .join(" → ")}
+                  </p>
+                )}
+                <p>Подписант — {staffLabel(f.draft.signer)}</p>
+                {kind === "sign" && (
+                  <Notice>
+                    Подписание ЭЦП имитируется. Ответ с приложениями поступит в
+                    ДАВГА.
+                  </Notice>
+                )}
+              </>
+            )}
+            {reasonRequired && (
+              <label>
+                Причина <span className="required">*</span>
+                <textarea
+                  required
+                  rows={4}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </label>
+            )}
+            {error && (
+              <p role="alert" className="form-error">
+                {error}
+              </p>
+            )}
+            <div className="kv-actions">
+              <Button disabled={busy} onClick={close}>
+                Отмена
+              </Button>
+              {(kind === "approve" || kind === "sign") && (
+                <Button onClick={() => open("return")}>
+                  Вернуть на доработку
                 </Button>
-              </div>
+              )}
+              <Button primary disabled={disabled} onClick={confirm}>
+                {kind === "sign"
+                  ? "Подписать и направить"
+                  : kind === "approve"
+                    ? "Согласовать"
+                    : kind === "assign"
+                      ? "Направить"
+                      : labels[kind]}
+              </Button>
             </div>
-          </Modal>
-        )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

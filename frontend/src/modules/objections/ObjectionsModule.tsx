@@ -1,5 +1,5 @@
 import { LetterPreview } from "./components/RecommendationPrint";
-import { assignOutgoingNumber } from "./services/recommendationLetters";
+import { assignOutgoingNumber, registerReturn, returnLetter } from "./services/recommendationLetters";
 import { caseCurator, canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible } from "./services/recommendationRoute";
 import { deputies, staffLabel } from "./services/authorityDirectory";
 import { visibleForRole, recommendationRecipientRole } from "./recommendationPresentation";
@@ -336,7 +336,7 @@ export default function ObjectionsModule() {
   const openedDoc = dialog?.type==="document" ? dialog.document : undefined;
   const linkedRec = openedDoc?.recommendationId ? visibleRecommendations.find(r=>r.id===openedDoc.recommendationId) : undefined;
   const openedLetter = openedDoc?.kind==="recommendation" ? linkedRec?.letter :
-    openedDoc?.kind==="recommendation-response" ? linkedRec?.activity?.find(a=>a.id===openedDoc.recommendationActivityId)?.letter : undefined;
+    (openedDoc?.kind==="recommendation-response"||openedDoc?.kind==="recommendation-return") ? linkedRec?.activity?.find(a=>a.id===openedDoc.recommendationActivityId)?.letter : undefined;
   const canOpenRecommendation=(id:string)=>accessibleIds.has(id);
   const openRecommendation=(id:string)=>model.navigate(canOpenRecommendation(id)?{page:"recommendation",caseId:id}:{page:"recommendations"});
   const notified = (n: DemoState["notifications"][number]) => {
@@ -1816,6 +1816,7 @@ export default function ObjectionsModule() {
     });
     next.notifications.push({
       id: `recommendation-acceptance-${recommendation.caseId}-${next.notifications.length + 1}`,
+      recommendationId,
       caseId: recommendation.caseId,
       recipient: ROLES.deputy,
       recipientRole: "deputy",
@@ -1871,24 +1872,17 @@ export default function ObjectionsModule() {
       throw new Error(
         "Возврат по внешней рекомендации фиксируется отдельным действием",
       );
+    const caseItem = next.cases.find(item=>item.id===recommendation.caseId);
+    if(!caseItem)throw Error("Обращение не найдено");
     recommendation.status = "return_approval";
     recommendation.reviewDecision = "return";
-    recommendation.returnReason = reason.trim();
-    recommendation.revisionDueDate = revisionDueDate;
-    recommendation.dueDate = revisionDueDate;
-    recommendation.returnedAt = next.date;
     const returnActivityId = addRecommendationActivity(recommendation, {
-      date: next.date,
-      actor: ROLES[model.role],
-      type: "return",
-      title: "Исполнение возвращено на доработку",
-      text: reason.trim() || "Причина указана во вложении.",
-      dueDate: revisionDueDate,
+      date: next.date, actor:ROLES[model.role], type:"returnDraft",
+      title:"Проект возврата направлен на согласование",
+      text:reason.trim() || "Причина возврата указана в приложении.",
+      dueDate:revisionDueDate,
+      letter:returnLetter(caseItem,recommendation,reason,revisionDueDate)
     });
-    const caseItem = next.cases.find(
-      (item) => item.id === recommendation.caseId,
-    );
-    if (!caseItem) throw new Error("Обращение не найдено");
     if (attached.length) {
       caseItem.documents.push(
         ...attached.map(({ file, dataUrl }) => ({
@@ -1912,6 +1906,7 @@ export default function ObjectionsModule() {
     });
     next.notifications.push({
       id: `recommendation-return-${caseItem.id}-${next.notifications.length + 1}`,
+      recommendationId,
       caseId: caseItem.id,
       recipient: ROLES.deputy,
       recipientRole: "deputy",
@@ -1942,12 +1937,14 @@ export default function ObjectionsModule() {
             : undefined;
     if (!recommendation || !nextStatus)
       throw new Error("Нет рекомендации для согласования");
+    const approvedTitle=nextStatus==="return_signature" ? "Возврат на доработку согласован" :
+      nextStatus==="acceptance_signature" ? "Принятие исполнения согласовано" : "Рекомендация согласована";
     recommendation.status = nextStatus;
     addRecommendationActivity(recommendation, {
       date: next.date,
       actor: ROLES[model.role],
       type: "approved",
-      title: "Рекомендация согласована",
+      title: approvedTitle,
       text: "Направлена директору ДАВГА для подписания.",
     });
     const caseItem = next.cases.find(
@@ -1956,11 +1953,12 @@ export default function ObjectionsModule() {
     caseItem?.history.push({
       date: next.date,
       actor: ROLES[model.role],
-      title: "Рекомендация согласована",
+      title: approvedTitle,
       text: "Документ направлен директору ДАВГА для подписания.",
     });
     next.notifications.push({
       id: `recommendation-sign-${recommendation.caseId}-${next.notifications.length + 1}`,
+      recommendationId,
       caseId: recommendation.caseId,
       recipient: ROLES.director,
       recipientRole: "director",
@@ -1969,8 +1967,8 @@ export default function ObjectionsModule() {
       kind: "recommendation",
       text: `Подпишите рекомендацию или решение по её исполнению для обращения №${recommendation.caseReference}.`,
     });
-    model.commit(next, "Рекомендация согласована и направлена на подписание");
-    if(model.role==="deputy")model.navigate({page:"recommendations"});
+    model.commit(next, approvedTitle + ". Документ направлен на подписание.");
+
   }
 
   function signRecommendation(recommendationId: string, selectedDeputy?:string) {
@@ -1993,7 +1991,7 @@ export default function ObjectionsModule() {
     if (!caseItem) throw new Error("Обращение не найдено");
     const recipientRole = recommendationRecipientRole(recommendation);
     const routed=routedRole(recommendation);
-    if(model.role==="director")model.navigate({page:"recommendations"});
+
     if (recommendation.status === "signature") {
       if(routed==="kvga"){
         recommendation.curatorId=caseCurator(caseItem)||selectedDeputy;
@@ -2021,6 +2019,7 @@ export default function ObjectionsModule() {
       if (recipientRole && !routed)
         next.notifications.push({
           id: `recommendation-delivery-${caseItem.id}-${next.notifications.length + 1}`,
+          recommendationId,
           caseId: caseItem.id,
           recipient: recommendation.recipient,
           recipientRole,
@@ -2033,16 +2032,7 @@ export default function ObjectionsModule() {
       return;
     }
     if (recommendation.status === "return_signature") {
-      recommendation.status = "returned";
-      recommendation.returnedAt = next.date;
-      addRecommendationActivity(recommendation, {
-        date: next.date,
-        actor: ROLES[model.role],
-        type: "return",
-        title: "Возврат на доработку подписан и направлен",
-        text: recommendation.returnReason || "Причина указана во вложении.",
-        dueDate: recommendation.revisionDueDate,
-      });
+      const number = registerReturn(caseItem, recommendation, next.date);
       caseItem.history.push({
         date: next.date,
         actor: ROLES[model.role],
@@ -2052,6 +2042,7 @@ export default function ObjectionsModule() {
       if (recipientRole && !routed)
         next.notifications.push({
           id: `recommendation-revision-${caseItem.id}-${next.notifications.length + 1}`,
+          recommendationId,
           caseId: caseItem.id,
           recipient: recommendation.recipient,
           recipientRole,
@@ -2062,7 +2053,7 @@ export default function ObjectionsModule() {
         });
       model.commit(
         next,
-        "Возврат на доработку подписан и направлен получателю",
+        "Письмо о возврате зарегистрировано под № " + number + " и направлено получателю",
       );
       return;
     }

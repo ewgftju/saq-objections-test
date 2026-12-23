@@ -1,5 +1,6 @@
+import { executorName, isDavga } from "../services/recommendationHistory";
 import { stage } from "../services/recommendationRoute";
-import { Button,Notice, PageHeading } from "../../../components/ui";
+import { Button, Notice, PageHeading } from "../../../components/ui";
 import type { CaseRecommendation, Role } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
 import {
@@ -11,10 +12,11 @@ import {
 export default function RecommendationsPage({
   recommendations,
   role,
-  onOpenRecommendation,onDemo,
+  onOpenRecommendation,
+  onDemo,
 }: {
   recommendations: CaseRecommendation[];
-  onDemo?:()=>void;
+  onDemo?: () => void;
   role: Role;
   onOpenRecommendation: (recommendationId: string) => void;
 }) {
@@ -27,7 +29,9 @@ export default function RecommendationsPage({
     <>
       <PageHeading
         title="Рекомендации"
-        action={onDemo&&<Button onClick={onDemo}>Добавить деморекомендацию</Button>}
+        action={
+          onDemo && <Button onClick={onDemo}>Добавить деморекомендацию</Button>
+        }
         subtitle={
           isWork
             ? "Направленные рекомендации и контроль их исполнения"
@@ -60,31 +64,58 @@ export default function RecommendationsPage({
                   <tr key={recommendation.id}>
                     <td>
                       <div className="recommendation-open-cell">
-                        <strong>№ {recommendation.letter?.number || index + 1}</strong>
+                        <strong>
+                          № {recommendation.letter?.number || index + 1}
+                        </strong>
                         <button
                           type="button"
                           className="recommendation-open-link"
-                          onClick={() => onOpenRecommendation(recommendation.id)}
+                          onClick={() =>
+                            onOpenRecommendation(recommendation.id)
+                          }
                         >
                           Открыть карточку <span>→</span>
                         </button>
                       </div>
                     </td>
-                    <td>{recommendation.recipient}</td>
+                    <td>
+                      {recommendation.recipient}
+                      {isDavga(role) && recommendation.routing && (
+                        <small className="subline">
+                          Исполнитель —{" "}
+                          {executorName(recommendation) || "не назначен"}
+                        </small>
+                      )}
+                    </td>
                     <td>
                       {recommendation.channel === "external"
                         ? recommendation.deliveryPath || "Другая система"
                         : "Кабинет SAQ"}
                       {recommendation.registrationNumber && (
-                        <small className="subline">№ {recommendation.registrationNumber}</small>
+                        <small className="subline">
+                          № {recommendation.registrationNumber}
+                        </small>
                       )}
                     </td>
-                    <td>{formatDate(recommendation.sentAt || recommendation.createdAt)}</td>
-                    <td>{formatDate(recommendation.revisionDueDate || recommendation.dueDate)}</td>
+                    <td>
+                      {recommendation.sentAt
+                        ? formatDate(recommendation.sentAt)
+                        : "—"}
+                    </td>
+                    <td>
+                      {formatDate(
+                        recommendation.revisionDueDate ||
+                          recommendation.dueDate,
+                      )}
+                    </td>
                     <td>{recommendation.caseReference}</td>
                     <td>
-                      <span className={`badge ${recommendationStatusTone(recommendation.status)}`}>
-                        {(role==="kvga"||role==="dvga") && stage(recommendation) || recommendationStatusLabel(recommendation, role)}
+                      <span
+                        className={`badge ${recommendationStatusTone(recommendation.status)}`}
+                      >
+                        {((role === "kvga" || role === "dvga") &&
+                          stage(recommendation)) ||
+                          recommendationStatusLabel(recommendation, role)}
                       </span>
                     </td>
                   </tr>

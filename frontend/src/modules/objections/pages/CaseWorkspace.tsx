@@ -1347,6 +1347,8 @@ export default function CaseWorkspace({
                           [
                             "recommendation",
                             "recommendation-response",
+                            "recommendation-return",
+                            "recommendation-return-attachment",
                             "recommendation-attachment",
                             "recommendation-response-attachment",
                           ].includes(document.kind),

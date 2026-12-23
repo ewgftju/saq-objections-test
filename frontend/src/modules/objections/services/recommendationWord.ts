@@ -36,7 +36,10 @@ export function readTemplate(bytes: ArrayBuffer) {
         header,
         render: (letter: RecommendationLetter) => {
           const fields: Record<string, string> = {
-            ...letter,
+            recipient: letter.recipient,
+            position: letter.position,
+            signer: letter.signer,
+            executor: letter.executor,
             number: letter.number || "________",
             date: letter.date ? formatDate(letter.date) : "________",
             phone: letter.phone || "—",

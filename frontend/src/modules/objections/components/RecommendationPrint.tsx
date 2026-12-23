@@ -31,7 +31,9 @@ export function RecommendationPrint({
           title={
             letter.kind === "execution"
               ? "Ответ об исполнении рекомендации"
-              : "Рекомендация ДАВГА"
+              : letter.isReturn
+                ? "Возврат на доработку"
+                : "Рекомендация ДАВГА"
           }
           wide
           onClose={() => setOpen(false)}
@@ -79,7 +81,9 @@ export function LetterPreview({
       (
         (letter.kind === "execution"
           ? "Ответ об исполнении"
-          : "Рекомендация ДАВГА") +
+          : letter.isReturn
+            ? "Возврат на доработку"
+            : "Рекомендация ДАВГА") +
         " " +
         (letter.number || "проект")
       ).replace(/[\\/:*?"<>|]/g, "-") + ".docx";

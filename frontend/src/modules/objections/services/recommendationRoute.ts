@@ -30,6 +30,11 @@ export type RecommendationFlow = Distribution & {
   draft?: Execution;
   signedBy?: string;
   lastReturn?: number;
+  reviewedBy?: string[];
+  events: (Distribution["events"][number] & {
+    afterActivityId?: string;
+    action?: RouteAction["kind"] | "document" | "redistribution";
+  })[];
 };
 export type RouteAction =
   | { kind: "assign"; targets: string[] }
@@ -66,7 +71,11 @@ export function responsible(r: Rec) {
 export function canSeeRecommendation(r: Rec, actor: string) {
   const f = r.routing;
   if (!f) return false;
-  return recipients(f).includes(actor) || f.signedBy === actor;
+  return (
+    recipients(f).includes(actor) ||
+    f.signedBy === actor ||
+    !!f.reviewedBy?.includes(actor)
+  );
 }
 export function activeExecution(r: Rec) {
   return r.status === "sent" || r.status === "returned";
@@ -166,9 +175,12 @@ function record(
   id: string,
   text: string,
   rejectionReason?: string,
+  action: RouteAction["kind"] | "document" | "redistribution" = "document",
 ) {
   const f = r.routing!;
   f.events.push({
+    action,
+    afterActivityId: r.activity?.at(-1)?.id,
     date: s.date,
     time: new Date().toLocaleTimeString("ru-RU"),
     actor: historyPerson(id),
@@ -418,7 +430,13 @@ export function executeRecommendation(
     executor = f.executor,
     curator = responsible(r);
   const heads = f.direct ? f.assignments[f.direct] || [] : [];
-  const log = (text: string, why?: string) => record(s, r, actor, text, why);
+  const rememberReview = () => {
+    if (!f.review) return;
+    const processed = f.review.approvers.slice(0, f.review.approved);
+    f.reviewedBy = [...new Set([...(f.reviewedBy || []), ...processed, actor])];
+  };
+  const log = (text: string, why?: string) =>
+    record(s, r, actor, text, why, cmd.kind);
   const info = (ids: (string | undefined)[], msg: string) =>
     notice(
       s,
@@ -468,6 +486,8 @@ export function executeRecommendation(
           r,
           "Система",
           "Все управления отклонили рекомендацию. Поручение возвращено курирующему заместителю председателя.",
+          undefined,
+          "redistribution",
         );
       } else
         info(
@@ -627,6 +647,7 @@ export function executeRecommendation(
         f.review &&
           (cmd.kind === "recall" ? actor === executor : actor === old),
       );
+      if (cmd.kind === "return") rememberReview();
       f.revisionReason = reason;
       const msg =
         (cmd.kind === "recall"
@@ -642,6 +663,7 @@ export function executeRecommendation(
     case "approve": {
       check(f.review && f.review.approvers[f.review.approved] === actor);
       f.review.approved++;
+      rememberReview();
       log(
         "Ответ согласован. Следующий получатель — " +
           staffLabel(reviewer(f)!) +
@@ -656,6 +678,7 @@ export function executeRecommendation(
           f.review.approved === f.review.approvers.length &&
           actor === f.review.signer,
       );
+      rememberReview();
       deliver(s, r, c, actor);
       break;
     }

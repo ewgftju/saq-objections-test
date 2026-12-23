@@ -478,3 +478,35 @@
 .rec-routing .kv-form .button,.rec-routing .rec-print .button {width:auto;}
 .rec-routing .saq-dialog .field {min-width:0;}
 .rec-routing .saq-dialog select {max-width:100%;}
+
+.rec-next-action {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.recommendation-current-action .rec-routing:empty {display:none}
+.recommendation-event-body {min-width:0; overflow-wrap:anywhere}
+.rec-doc-group {
+  margin-top: 14px;
+  background: #f6f9fb;
+  padding: 0 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+.rec-doc-row {
+  display:grid;
+  grid-template-columns:minmax(200px, 32%) 1fr;
+  align-items:center;
+  gap:8px 16px;
+  padding:10px 0;
+  font-size:14px;
+}
+.rec-doc-row+.rec-doc-row {border-top:1px solid var(--line-soft)}
+.rec-doc-row>span {color:var(--muted)}
+.rec-doc-row>a,.rec-doc-row>.button {justify-self:start;max-width:100%;white-space:normal}
+.rec-doc-row>a {color:var(--blue);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:780px) {
+  .rec-doc-row {grid-template-columns: minmax(0,1fr)}
+  .recommendation-event-head {flex-wrap:wrap;gap:6px}
+}

@@ -710,6 +710,7 @@ function StandardActionModal({
       title={kv ? "Ответ КВГА на запрос № "+(kvRequest?.requestNumber||kvRequest?.id) : definition.title}
       onClose={onClose}
       wide={
+        action === "send-recommendations" ||
         action === "vote" ||
         isRequest ||
         action === "fill-request-response" ||
@@ -730,6 +731,7 @@ function StandardActionModal({
     >
       <form
         ref={formRef}
+        onInvalidCapture={()=>{if(action==="send-recommendations")setRequestTab("form")}}
         noValidate={definition.fields.some(field => field.language) || action === "vote"}
         onChange={(event) => {
           const form = event.currentTarget;
@@ -952,6 +954,17 @@ function StandardActionModal({
         ) : action === "send-recommendations" ? (
           <>
             {definition.note && <Notice>{definition.note}</Notice>}
+            {recommendationChannel==="saq" && <div className="request-modal-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={requestTab==="form"} className={requestTab==="form"?"active":""} onClick={()=>setRequestTab("form")}>Реквизиты</button>
+              <button type="button" role="tab" aria-selected={requestTab==="print"} className={requestTab==="print"?"active":""} onClick={()=>{
+                if(!formRef.current)return;
+                const form=new FormData(formRef.current);
+                setRecommendationPreview(outgoingLetter(c,String(form.get("recommendationSaqRecipient")||""),String(form.get("recommendationText")||"")));
+                setRequestTab("print");
+              }}>Печатная форма</button>
+            </div>}
+            {requestTab==="print" && recommendationPreview && <LetterPreview letter={recommendationPreview}/>}
+            <div hidden={requestTab==="print"}>
             <div className="form-grid">
               <label className="field">
                 <span>
@@ -1020,14 +1033,6 @@ function StandardActionModal({
               </label>
             </div>
             {recommendationTextField && <Field field={recommendationTextField} />}
-            {recommendationChannel==="saq" && <Button onClick={()=>{
-              if(!formRef.current)return;
-              const form=new FormData(formRef.current);
-              setRecommendationPreview(outgoingLetter(c,String(form.get("recommendationSaqRecipient")||""),String(form.get("recommendationText")||"")));
-            }}>Печатная форма</Button>}
-            {recommendationPreview&&<Modal wide title="Рекомендация ДАВГА" onClose={()=>setRecommendationPreview(undefined)}>
-              <LetterPreview letter={recommendationPreview} close={()=>setRecommendationPreview(undefined)}/>
-            </Modal>}
             <label className="field">
               <span>Вложить файл</span>
               <input
@@ -1037,6 +1042,7 @@ function StandardActionModal({
               />
               <small>Необязательное вложение до 2 МБ.</small>
             </label>
+            </div>
           </>
         ) : action === "record-final-response-delivery" ? (
           <>
@@ -1910,6 +1916,7 @@ function StandardActionModal({
           <Button type="submit" primary disabled={saving || !!kv?.transfer || missingRequiredDavga.length > 0}>
             {saving
               ? "Сохранение..."
+              : action==="send-recommendations" ? (recommendationChannel==="saq"?"Направить на согласование":"Зафиксировать направление")
               : kv ? "Направить на согласование и подписание"
               : action === "position"
                 ? "Сохранить полученный ответ"
