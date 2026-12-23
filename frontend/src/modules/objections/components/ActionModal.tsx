@@ -1,3 +1,4 @@
+import { SaqAttachment } from "./SaqAttachment";
 import { LetterPreview } from "./RecommendationPrint";
 import { outgoingLetter,type RecommendationLetter } from "../services/recommendationLetters";
 import { SaqResponseModal } from "./SaqResponseModal";
@@ -181,9 +182,9 @@ function CertificateChangeReview({ c, fields }: { c: ObjectionCase; fields: Form
   </div>;
 }
 
-function RecommendationRecipientSelect() {
+function RecommendationRecipientSelect({initialValue = ""}: {initialValue?:string}) {
   const options = ["Кабинет ДВГА", "Кабинет КВГА", "Кабинет Объекта", "Кабинет вышестоящего органа"];
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initialValue);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -548,12 +549,16 @@ function StandardActionModal({
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const isRecommendation = action === "send-recommendations";
+  const savedRecommendation = isRecommendation ? c.recommendationDraft : undefined;
+  const savedFields = savedRecommendation?.values;
+  const [removedRecommendationFile,setRemovedRecommendationFile] = useState(false);
   const [recommendationPreview,setRecommendationPreview]=useState<RecommendationLetter>();
   const [requestAttachments, setRequestAttachments] = useState<File[]>([]);
   const [conclusionFiles, setConclusionFiles] = useState<File[]>([]);
   const [recommendationChannel, setRecommendationChannel] = useState<
     "saq" | "external"
-  >("saq");
+  >(savedFields?.recommendationChannel==="external"?"external":"saq");
   const [requestTab, setRequestTab] = useState<"form" | "print">("form");
   const definition = actionForm(action, c, date, values, role);
   const activeCommissionVoter = commissionMemberId
@@ -735,6 +740,7 @@ function StandardActionModal({
         noValidate={definition.fields.some(field => field.language) || action === "vote"}
         onChange={(event) => {
           const form = event.currentTarget;
+          if(isRecommendation)setSavedMessage("");
           const next = Object.fromEntries(
             [...new FormData(form).entries()].map(([key, value]) => [
               key,
@@ -984,20 +990,20 @@ function StandardActionModal({
                 </select>
               </label>
               {recommendationChannel === "saq" ? (
-                <RecommendationRecipientSelect />
+                <RecommendationRecipientSelect initialValue={savedFields?.recommendationSaqRecipient} />
               ) : (
                 <>
                   <label className="field">
                     <span>
                       Кому направлена рекомендация <span className="required">*</span>
                     </span>
-                    <input name="recommendationExternalRecipient" required />
+                    <input name="recommendationExternalRecipient" defaultValue={savedFields?.recommendationExternalRecipient} required />
                   </label>
                   <label className="field">
                     <span>
                       Способ отправки <span className="required">*</span>
                     </span>
-                    <select name="recommendationDeliveryPath" required defaultValue="">
+                    <select name="recommendationDeliveryPath" required defaultValue={savedFields?.recommendationDeliveryPath ?? ""}>
                       <option value="" disabled>Выберите способ</option>
                       <option value="E-Otinish">E-Otinish</option>
                       <option value="СЭД">СЭД</option>
@@ -1010,13 +1016,13 @@ function StandardActionModal({
                     <span>
                       Номер направления <span className="required">*</span>
                     </span>
-                    <input name="recommendationRegistrationNumber" required />
+                    <input name="recommendationRegistrationNumber" defaultValue={savedFields?.recommendationRegistrationNumber} required />
                   </label>
                   <label className="field">
                     <span>
                       Дата направления рекомендации <span className="required">*</span>
                     </span>
-                    <input name="recommendationSentAt" type="date" defaultValue={date} required />
+                    <input name="recommendationSentAt" type="date" defaultValue={savedFields?.recommendationSentAt ?? date} required />
                   </label>
                 </>
               )}
@@ -1027,13 +1033,20 @@ function StandardActionModal({
                 <input
                   name="recommendationDueDate"
                   type="date"
-                  defaultValue={recommendationDueDateField?.value || ""}
+                  defaultValue={savedFields?.recommendationDueDate ?? recommendationDueDateField?.value ?? ""}
                   required
                 />
               </label>
             </div>
-            {recommendationTextField && <Field field={recommendationTextField} />}
-            <label className="field">
+            {recommendationTextField && <Field field={{...recommendationTextField,value:savedFields?.recommendationText ?? recommendationTextField.value}} />}
+            {savedRecommendation?.attachment && !removedRecommendationFile ? (
+              <div className="field">
+                <span>Приложение к рекомендации</span>
+                <input type="hidden" name="keepRecommendationFile" value="1" />
+                <SaqAttachment name={savedRecommendation.attachment.name} source={savedRecommendation.attachment.dataUrl}
+                  remove={()=>{setRemovedRecommendationFile(true);setSavedMessage("")}} />
+              </div>
+            ) : <label className="field">
               <span>Вложить файл</span>
               <input
                 type="file"
@@ -1041,7 +1054,7 @@ function StandardActionModal({
                 accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.txt"
               />
               <small>Необязательное вложение до 2 МБ.</small>
-            </label>
+            </label>}
             </div>
           </>
         ) : action === "record-final-response-delivery" ? (
@@ -1876,7 +1889,7 @@ function StandardActionModal({
           <Button onClick={onClose} disabled={saving}>
             {isRequest || isAnalysis ? "Свернуть" : "Отмена"}
           </Button>
-          {(isRequest || isAnalysis || action === "fill-request-response" || kv) && onSaveDraft && (
+          {(isRecommendation || isRequest || isAnalysis || action === "fill-request-response" || kv) && onSaveDraft && (
             <Button
               type="button"
               disabled={saving}
@@ -1886,13 +1899,16 @@ function StandardActionModal({
                 try {
                   setSaving(true);
                   setError("");
+                  setSavedMessage("");
                   await onSaveDraft(new FormData(form));
+                  if (isRecommendation) setRemovedRecommendationFile(false);
                   if(kvRequest) {
                     setRemovedFiles([]);
                     form.querySelectorAll<HTMLInputElement>('input[type="file"]').forEach(el=>el.value="");
                   }
                   setSavedMessage(
-                    kv || action === "fill-request-response" ? "Черновик ответа сохранён."
+                    isRecommendation ? "Черновик рекомендации сохранён."
+                    : kv || action === "fill-request-response" ? "Черновик ответа сохранён."
                     : isAnalysis
                       ? "Черновик справки сохранён."
                       : "Проект запроса сохранён.",
@@ -1901,6 +1917,7 @@ function StandardActionModal({
                   setError(
                     cause instanceof Error
                       ? cause.message
+                      : isRecommendation ? "Не удалось сохранить черновик рекомендации"
                       : isAnalysis
                         ? "Не удалось сохранить черновик справки"
                         : "Не удалось сохранить проект запроса",
@@ -1910,7 +1927,7 @@ function StandardActionModal({
                 }
               }}
             >
-              {kv || action === "fill-request-response" ? "Сохранить черновик" : isAnalysis ? "Сохранить" : "Сохранить проект"}
+              {kv || action === "fill-request-response" ? "Сохранить черновик" : isAnalysis || isRecommendation ? "Сохранить" : "Сохранить проект"}
             </Button>
           )}
           <Button type="submit" primary disabled={saving || !!kv?.transfer || missingRequiredDavga.length > 0}>

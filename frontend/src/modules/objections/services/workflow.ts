@@ -3070,6 +3070,7 @@ export function applyAction(
         channel === "external"
           ? text("recommendationRegistrationNumber", "Номер направления")
           : undefined;
+      delete c.recommendationDraft;
       const recommendationId = `recommendation-${c.id}-${next.recommendations.length + 1}`;
       next.recommendations.push({
         id: recommendationId,

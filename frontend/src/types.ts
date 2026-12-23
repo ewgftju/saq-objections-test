@@ -747,6 +747,7 @@ export interface ObjectionCase {
   requestDrafts?: Partial<Record<RequestDraftKind, RequestDraft>>;
   /** Черновик справки до её формирования и направления на согласование. */
   analysisDraft?: RequestDraft;
+  recommendationDraft?: RequestDraft & { attachment?: {name:string; dataUrl:string} };
   members: CommissionMember[];
   history: HistoryEvent[];
   screening?: string;

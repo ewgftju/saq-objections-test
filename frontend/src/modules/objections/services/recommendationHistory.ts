@@ -188,15 +188,16 @@ export function recommendationHistory(
       case "created":
         if (!davga) break;
         if (pending || external) {
+          row.text = r.text;
           row.letter = outgoing;
           row.files = files("attachment", event.id);
         }
         rows.push(row);
         break;
       case "signed":
+        row.text = r.text;
         if (!davga) {
           row.title = "Получена рекомендация ДАВГА";
-          row.text = r.text;
           row.actor = "ДАВГА";
         }
         row.letter = outgoing;

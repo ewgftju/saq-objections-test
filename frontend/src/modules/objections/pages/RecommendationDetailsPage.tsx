@@ -241,7 +241,6 @@ export default function RecommendationDetailsPage({
             {(internal && stage(recommendation)) ||
               recommendationStatusLabel(recommendation, role)}
           </span>
-          <p>{recommendation.text}</p>
           {showPerson && (
             <div className="rec-identities">
               <div>

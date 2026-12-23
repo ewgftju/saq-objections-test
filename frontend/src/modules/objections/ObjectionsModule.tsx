@@ -80,6 +80,28 @@ type DialogState =
   | { type: "new" | "clock" | "reset" | "upload" }
   | null;
 
+async function readActionAttachments(files: File[]) {
+  for (const file of files) {
+    if (file.size > 2 * 1024 * 1024)
+      throw new Error(`Файл «${file.name}» превышает 2 МБ`);
+    if (!/\.(pdf|png|jpe?g|docx?|xlsx?|txt)$/i.test(file.name))
+      throw new Error("Поддерживаются PDF, PNG, JPG, DOC(X), XLS(X), TXT");
+  }
+  return Promise.all(
+    files.map(
+      (file) =>
+        new Promise<{ file: File; dataUrl: string }>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () =>
+            resolve({ file, dataUrl: String(reader.result) });
+          reader.onerror = () =>
+            reject(new Error("Не удалось прочитать файл"));
+          reader.readAsDataURL(file);
+        }),
+    ),
+  );
+}
+
 function addRecommendationActivity(
   recommendation: CaseRecommendation,
   activity: Omit<NonNullable<CaseRecommendation["activity"]>[number], "id">,
@@ -1224,25 +1246,12 @@ export default function ObjectionsModule() {
       throw new Error("Вложите хотя бы один файл заключения");
     if (action === "hearing-after-decision-project")
       form.set("hearingProtocolAttached", "on");
-    for (const file of files) {
-      if (file.size > 2 * 1024 * 1024)
-        throw new Error(`Файл «${file.name}» превышает 2 МБ`);
-      if (!/\.(pdf|png|jpe?g|docx?|xlsx?|txt)$/i.test(file.name))
-        throw new Error("Поддерживаются PDF, PNG, JPG, DOC(X), XLS(X), TXT");
+    const attached = await readActionAttachments(files);
+    if (action === "send-recommendations" && !files.length && form.has("keepRecommendationFile")) {
+      const saved = c.recommendationDraft?.attachment;
+      if (!saved) throw Error("Вложение не найдено. Откройте рекомендацию повторно.");
+      attached.push({file:new File([],saved.name),dataUrl:saved.dataUrl});
     }
-    const attached = await Promise.all(
-      files.map(
-        (file) =>
-          new Promise<{ file: File; dataUrl: string }>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () =>
-              resolve({ file, dataUrl: String(reader.result) });
-            reader.onerror = () =>
-              reject(new Error("Не удалось прочитать файл"));
-            reader.readAsDataURL(file);
-          }),
-      ),
-    );
     for(const file of previousFiles) attached.push({file:new File([],file.name),dataUrl:file.dataUrl});
     const responseRequestIdBeforeAction =
       action === "fill-request-response"
@@ -2095,6 +2104,30 @@ export default function ObjectionsModule() {
     model.commit(next, "Принятие исполнения подписано");
   }
 
+  async function saveRecommendationDraft(caseId: string, form: FormData) {
+    if (model.role !== "work" && model.role !== "demo-superuser")
+      throw Error("Сохранить проект рекомендации может только исполнитель рабочего органа.");
+    const values: Record<string,string> = {};
+    for (const [key, value] of form) {
+      if (key.startsWith("recommendation") && typeof value === "string") values[key]=value;
+    }
+    const file = form.get("recommendationFiles");
+    const [upload] = await readActionAttachments(file instanceof File && file.name ? [file] : []);
+    const next = structuredClone(model.state);
+    const item = next.cases.find(entry=>entry.id===caseId);
+    if (!item) throw Error("Обращение не найдено");
+    const attachment = upload ? {name:upload.file.name, dataUrl:upload.dataUrl}
+      : form.has("keepRecommendationFile") ? item.recommendationDraft?.attachment : undefined;
+    item.recommendationDraft = {values, attachment, savedAt:next.date};
+    try {
+      model.commit(next, "");
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "QuotaExceededError")
+        throw Error("Недостаточно места для сохранения черновика. Уменьшите размер вложения.");
+      throw error;
+    }
+  }
+
   function saveRequestDraft(
     caseId: string,
     action: RequestDraftKind,
@@ -2601,6 +2634,8 @@ export default function ObjectionsModule() {
                     dialog.action as RequestDraftKind,
                     form,
                   )
+              : dialog.action === "send-recommendations"
+                ? (form) => saveRecommendationDraft(c.id, form)
               : dialog.action === "analysis"
                 ? (form) => saveAnalysisDraft(c.id, form)
                 : dialog.action === "fill-request-response" || (authority && dialog.action==="subject-response") ? (form) => saveResponseDraft(c.id, form) : undefined
