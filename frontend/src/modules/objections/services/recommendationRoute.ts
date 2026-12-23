@@ -195,19 +195,31 @@ function notice(
   r: Rec,
   ids: (string | undefined)[],
   message: string,
-  task = false,
+  type: "info" | "task" | "overdue" = "info",
 ) {
   const due = recommendationDue(r);
   for (const actor of new Set(ids)) {
     if (!actor) continue;
+    const id =
+      type === "overdue"
+        ? JSON.stringify([
+            "rec-overdue",
+            r.id,
+            r.responseVersion || 0,
+            due,
+            actor,
+          ])
+        : "rec-" + r.id + "-" + s.notifications.length;
+    if (type === "overdue" && s.notifications.some((n) => n.id === id))
+      continue;
     s.notifications.push({
-      id: "rec-" + r.id + "-" + s.notifications.length,
+      id,
       caseId: r.caseId,
       recommendationId: r.id,
       recipientRole: routedRole(r),
       recipient: staffLabel(actor),
       kvgaActor: actor,
-      authorityInfo: !task,
+      authorityInfo: type !== "task",
       date: s.date,
       read: false,
       kind: "recommendation",
@@ -224,7 +236,8 @@ function notice(
 }
 function syncJobs(s: DemoState, r: Rec) {
   const f = r.routing!;
-  f.notifiedTasks = jobs(r).map((j) => {
+  const tasks = jobs(r);
+  f.notifiedTasks = tasks.map((j) => {
     const key = JSON.stringify([
       j.actor,
       j.label,
@@ -232,9 +245,19 @@ function syncJobs(s: DemoState, r: Rec) {
       r.responseVersion || 0,
     ]);
     if (!f.notifiedTasks?.includes(key))
-      notice(s, r, [j.actor], j.label + ". " + (j.reason || ""), true);
+      notice(s, r, [j.actor], j.label + ". " + (j.reason || ""), "task");
     return key;
   });
+  const due = recommendationDue(r);
+  if (!due || s.date <= due || !activeExecution(r)) return;
+  // При согласовании и передаче контроль сохраняют исполнитель и его руководители.
+  notice(
+    s,
+    r,
+    [responsible(r), f.owner, f.executor, ...tasks.map((t) => t.actor)],
+    "Срок исполнения рекомендации истёк. Ответ об исполнении не направлен в ДАВГА.",
+    "overdue",
+  );
 }
 
 export function syncRecommendations(s: DemoState) {
@@ -542,9 +565,7 @@ export function executeRecommendation(
       );
       if (executor) {
         info([executor], "Исполнитель изменён. Поручение снято.");
-        if (!dvga) delete f.draft;
-        else if (f.draft)
-          f.draft.approvers = f.draft.approvers.filter((a) => a !== cmd.to);
+        delete f.draft;
       }
       f.executor = cmd.to;
       log(

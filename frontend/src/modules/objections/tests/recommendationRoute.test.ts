@@ -22,6 +22,19 @@ function example(role: "kvga" | "dvga" = "kvga") {
     sync,
     flow: () => r().routing!,
     count: () => s.notifications.length,
+    setDate(date: string) {
+      s.date = date;
+      sync();
+    },
+    overdue: () =>
+      s.notifications
+        .filter(
+          (n) =>
+            n.recommendationId === r().id &&
+            n.text.includes("Срок исполнения рекомендации истёк"),
+        )
+        .map((n) => n.kvgaActor)
+        .sort(),
     tasks: (actor: string) => recommendationAssignments([r()], actor),
     act: (actor: string, cmd: RouteAction) => {
       s = executeRecommendation(s, r().id, actor, cmd);
@@ -177,3 +190,78 @@ for (const kind of ["recommendation", "execution"] as const) {
     },
   );
 }
+
+for (const role of ["kvga", "dvga"] as const) {
+  test(
+    role +
+      ": замена исполнителя очищает черновик, сохраняет срок и уведомляет нового сотрудника о просрочке",
+    () => {
+      const app = role === "dvga" ? example("dvga") : assigned();
+      const { act, flow, tasks, setDate, overdue, r } = app;
+      const head = role === "dvga" ? "dvga" : "desk";
+      const first = head + "-0",
+        second = head + "-1";
+      if (role === "dvga") act(head, { kind: "appoint", to: first });
+      const due = r().dueDate!;
+      act(first, { kind: "save", draft });
+      setDate(due);
+      assert.deepEqual(overdue(), []);
+      setDate("2026-10-01");
+      const managers = role === "kvga" ? ["d2", head] : [head];
+      assert.deepEqual(overdue(), [...managers, first].sort());
+      act(head, { kind: "change", to: second, reason: "Замена" });
+      assert.equal(flow().draft, undefined);
+      assert.equal(r().dueDate, due);
+      assert.equal(tasks(first).length, 0);
+      assert.equal(tasks(second).length, 1);
+      setDate("2026-10-02");
+      assert.deepEqual(overdue(), [...managers, first, second].sort());
+    },
+  );
+}
+test("Просрочка распределения КВГА — только действующие получатели и куратор", () => {
+  const { act, setDate, overdue, sync } = example();
+  act("d2", { kind: "assign", targets });
+  act("coordination", { kind: "reject", reason: "По компетенции" });
+  setDate("2026-10-01");
+  sync();
+  assert.deepEqual(overdue(), ["d2", "desk"]);
+  act("desk", { kind: "accept" });
+  act("desk", { kind: "appoint", to: "desk" });
+  act("desk", { kind: "transfer", to: "audit", reason: "По компетенции" });
+  assert.deepEqual(overdue(), ["audit", "d2", "desk"]);
+});
+test("Уведомления при согласовании, подписании и повторном сроке доработки", () => {
+  const { act, setDate, overdue, r, sync } = assigned();
+  act("desk-0", { kind: "submit", draft: { ...draft, approvers: ["audit"] } });
+  setDate("2026-10-01");
+  assert.deepEqual(overdue(), ["audit", "d2", "desk", "desk-0"]);
+  act("audit", { kind: "approve" });
+  assert.deepEqual(overdue(), ["audit", "d1", "d2", "desk", "desk-0"]);
+  act("d1", { kind: "sign" });
+  setDate("2026-10-02");
+  r().status = "returned";
+  r().revisionDueDate = "2026-10-05";
+  sync();
+  setDate("2026-10-05");
+  assert.equal(overdue().length, 5);
+  setDate("2026-10-06");
+  sync();
+  assert.deepEqual(overdue().slice().sort(), [
+    "audit",
+    "d1",
+    "d2",
+    "d2",
+    "desk",
+    "desk",
+    "desk-0",
+    "desk-0",
+  ]);
+});
+test("После направления ответа в ДАВГА просрочка по исполнению не начисляется", () => {
+  const { act, setDate, overdue } = assigned();
+  act("desk-0", { kind: "submit", draft: { ...draft, approvers: [] } });
+  act("d1", { kind: "sign" });
+  setDate("2026-10-01");
+  assert.deepEqual(overdue(), []);
+});
