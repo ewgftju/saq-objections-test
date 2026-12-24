@@ -52,7 +52,8 @@ export default function RecommendationsPage({
             <table className="registry-table recommendations-registry-table">
               <thead>
                 <tr>
-                  <th>№ рекомендации</th>
+                  <th>№</th>
+                  <th>Регистрационный номер</th>
                   <th>Кому направлена</th>
                   <th>Способ направления</th>
                   <th>Дата направления</th>
@@ -66,9 +67,7 @@ export default function RecommendationsPage({
                   <tr key={recommendation.id}>
                     <td>
                       <div className="recommendation-open-cell">
-                        <strong>
-                          № {recommendation.letter?.number || index + 1}
-                        </strong>
+                        <strong>{index + 1}</strong>
                         <button
                           type="button"
                           className="recommendation-open-link"
@@ -80,6 +79,7 @@ export default function RecommendationsPage({
                         </button>
                       </div>
                     </td>
+                    <td>{recommendation.letter?.number || recommendation.registrationNumber || "—"}</td>
                     <td>
                       {recommendation.recipient}
                       {isDavga(role) && recommendation.routing && (
@@ -93,11 +93,6 @@ export default function RecommendationsPage({
                       {recommendation.channel === "external"
                         ? recommendation.deliveryPath || "Другая система"
                         : "Кабинет SAQ"}
-                      {recommendation.registrationNumber && (
-                        <small className="subline">
-                          № {recommendation.registrationNumber}
-                        </small>
-                      )}
                     </td>
                     <td>
                       {recommendation.sentAt
