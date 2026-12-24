@@ -9,7 +9,7 @@ import type {
 } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
 import { caseStatusLabelForRole } from "../services/statusPresentation";
-import { recommendationStatuses } from "../services/recommendationStatuses";
+import { recommendationStatuses, recommendationStatusTones } from "../services/recommendationStatuses";
 import { requestNumber, responseNumber, responseDate } from "../services/requestNumbering";
 import {
   additionalActions,
@@ -573,8 +573,8 @@ function RecommendationStatusPanel({
               </small>
             </span>
             <span className="recommendation-panel-statuses">
-              <small>Статус рекомендации</small><strong>{recommendationStatuses(recommendation, role).recommendation}</strong>
-              <small>Внутренний статус</small><strong>{recommendationStatuses(recommendation, role).internal}</strong>
+              <small>Статус рекомендации</small><strong className={`badge ${recommendationStatusTones(recommendation, role).recommendation}`}>{recommendationStatuses(recommendation, role).recommendation}</strong>
+              <small>Внутренний статус</small><strong className={`badge ${recommendationStatusTones(recommendation, role).internal}`}>{recommendationStatuses(recommendation, role).internal}</strong>
             </span>
           </li>
         ))}
