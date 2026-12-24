@@ -68,6 +68,7 @@ export default function RecommendationsPage({
     "На подписании",
     "Ответ направлен",
   ];
+  const executors = [...new Set(visibleRecommendations.map(item => item.letter?.executor || item.executor).filter((name): name is string => Boolean(name)))].sort((a,b) => a.localeCompare(b,"ru"));
   const statuses = isDavga(role)
     ? davgaStatuses
     : role === "kvga"
@@ -85,10 +86,7 @@ export default function RecommendationsPage({
         item.recipient
           .toLocaleLowerCase("ru")
           .includes(recipient.trim().toLocaleLowerCase("ru"))) &&
-      (!executor.trim() ||
-        (item.letter?.executor || item.executor || "")
-          .toLocaleLowerCase("ru")
-          .includes(executor.trim().toLocaleLowerCase("ru"))) &&
+      (!executor || (item.letter?.executor || item.executor || "") === executor) &&
       within(item.sentAt, sentFrom, sentTo) &&
       within(item.revisionDueDate || item.dueDate, dueFrom, dueTo),
   );
@@ -154,12 +152,10 @@ export default function RecommendationsPage({
             {role === "director" && (
               <label className="field">
                 <span>Исполнитель рабочего органа</span>
-                <input
-                  type="search"
-                  placeholder="ФИО исполнителя"
-                  value={executor}
-                  onChange={(e) => setExecutor(e.target.value)}
-                />
+                <select value={executor} onChange={(e) => setExecutor(e.target.value)}>
+                  <option value="">Все исполнители</option>
+                  {executors.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
               </label>
             )}
           </div>

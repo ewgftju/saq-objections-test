@@ -555,3 +555,42 @@
 .rec-document-card a { overflow-wrap: anywhere; }
 @media (max-width: 1200px) { .recommendation-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 650px) { .recommendation-filters { grid-template-columns: minmax(0, 1fr); } .recommendation-range-popover { left: 0; right: auto; } }
+/* Фильтры рекомендаций */
+.recommendation-filters {
+  overflow: visible;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 20px;
+  position: relative;
+  z-index: 2;
+}
+.recommendation-filter-selects {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.recommendation-filter-selects .field > span,
+.recommendation-range summary > span { color: #536779; font-size: 13px; font-weight: 600; }
+.recommendation-filter-selects .field input,
+.recommendation-filter-selects .field select { min-height: 42px; }
+.recommendation-range summary strong { min-height: 42px; }
+.recommendation-range-popover {
+  top: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  width: min(430px, calc(100vw - 56px));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 16px;
+  box-shadow: 0 10px 28px #15395233;
+}
+.recommendation-range-popover .field { gap: 6px; }
+.recommendation-range-popover input { min-height: 42px; }
+@media (max-width: 950px) {
+  .recommendation-filter-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .recommendation-filters { grid-template-columns: minmax(0, 1fr); }
+  .recommendation-filter-selects { grid-template-columns: minmax(0, 1fr); }
+  .recommendation-filter-footer { grid-column: auto; }
+  .recommendation-range-popover { width: min(380px, calc(100vw - 56px)); }
+}
