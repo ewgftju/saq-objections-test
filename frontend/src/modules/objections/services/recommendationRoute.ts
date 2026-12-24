@@ -36,6 +36,7 @@ export type RecommendationFlow = Distribution & {
   signedBy?: string;
   lastReturn?: number;
   reviewedBy?: string[];
+  returnAssignment?: { owner: string; executor?: string; draft?: Execution };
   events: (Distribution["events"][number] & {
     afterActivityId?: string;
     action?: RouteAction["kind"] | "document" | "redistribution";
@@ -43,6 +44,7 @@ export type RecommendationFlow = Distribution & {
 };
 export type RouteAction =
   | { kind: "assign"; targets: string[] }
+  | { kind: "redistributeReturn"; targets: string[] }
   | { kind: "accept" | "cancel" | "approve" | "sign" | "restore" }
   | { kind: "reject" | "recall" | "return" | "declineTransfer"; reason: string }
   | { kind: "appoint" | "change" | "transfer"; to: string; reason?: string }
@@ -91,20 +93,23 @@ export function stage(r: Rec, actor?: string) {
   if (!f || !activeExecution(r)) return;
   if (!f.owner && actor && f.deputies.includes(actor)) {
     if (f.declined[actor]) return "Отклонено вами";
-    if (!f.assignments[actor]) return distributionLabel(roundNumber(f));
+    if (!f.assignments[actor])
+      return f.redistributionCount
+        ? "Повторное распределение"
+        : "Распределение";
   }
   if (!f.owner)
     return Object.values(f.assignments).some((heads) => heads.length)
       ? "На рассмотрении управления"
       : f.redistributionCount
-        ? distributionLabel(roundNumber(f))
+        ? "Повторное распределение"
         : "Распределение";
   if (f.transfer) return "На перенаправлении";
   if (!f.executor) return "Назначение исполнителя";
   if (f.review)
     return f.review.approved < f.review.approvers.length
-      ? "Согласование ответа"
-      : "Подписание ответа";
+      ? "На согласовании"
+      : "На подписании";
   return f.revisionReason ? "На доработке" : "На исполнении";
 }
 function jobs(r: Rec): { actor: string; label: string; reason?: string }[] {
@@ -510,6 +515,40 @@ export function executeRecommendation(
       "Дождитесь решения принимающего управления.",
     );
   switch (cmd.kind) {
+    case "redistributeReturn": {
+      check(
+        !dvga &&
+          r.status === "returned" &&
+          !!owner &&
+          actor === curator &&
+          !f.transfer &&
+          !f.review,
+      );
+      check(
+        cmd.targets.length &&
+          cmd.targets.every((id) => unitById(id)?.deputy === actor),
+      );
+      f.returnAssignment = { owner, executor, draft: f.draft };
+      info(
+        [owner, executor],
+        "Рекомендация направлена заместителем председателя на распределение. Поручение снято.",
+      );
+      delete f.owner;
+      delete f.executor;
+      delete f.draft;
+      f.deputies = [actor];
+      f.direct = actor;
+      f.declined = {};
+      f.returns = {};
+      f.assignments = { [actor]: [...new Set(cmd.targets)] };
+      f.redistributionCount = (f.redistributionCount || 0) + 1;
+      log(
+        "Возвращённая рекомендация направлена в " +
+          cmd.targets.map((id) => unitById(id)!.name).join(", ") +
+          ".",
+      );
+      break;
+    }
     case "assign": {
       check(
         !owner &&
@@ -594,6 +633,11 @@ export function executeRecommendation(
       delete f.transfer;
       delete f.draft;
       delete f.executor;
+      if (f.returnAssignment?.owner === actor) {
+        f.draft = f.returnAssignment.draft;
+        f.executor = f.returnAssignment.executor;
+      }
+      delete f.returnAssignment;
       delete f.signedBy;
       log(
         (transferred

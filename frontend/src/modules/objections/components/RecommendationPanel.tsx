@@ -34,6 +34,7 @@ type Props = {
 type Kind = RouteAction["kind"];
 const titles: Record<Kind, string> = {
   assign: "Отписать в управление",
+  redistributeReturn: "Распределить на доработку",
   accept: "Принять в работу",
   reject: "Отклонить",
   restore: "Отозвать отклонение",
@@ -83,6 +84,13 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
       } else if (assignedHead(f, actor)) options.push("accept", "reject");
     } else if (incoming) options.push("accept", "declineTransfer");
     else {
+      if (
+        !dvga &&
+        r.status === "returned" &&
+        actor === responsible(r) &&
+        !f.transfer
+      )
+        options.push("redistributeReturn");
       if (assigned) options.push("submit");
       if (mine) {
         if (f.transfer) options.push("cancel");
@@ -131,9 +139,10 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
     (!!reasonRequired && !reason.trim()) ||
     ((appoint || kind === "transfer") && !to) ||
     (kind === "accept" && !confirmed) ||
-    (kind === "assign" &&
+    ((kind === "assign" || kind === "redistributeReturn") &&
       (!targets.length ||
-        (targets.length === selected.length &&
+        (kind === "assign" &&
+          targets.length === selected.length &&
           targets.every((t) => selected.includes(t)))));
   async function perform(command: RouteAction) {
     setError("");
@@ -155,6 +164,8 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
     if (!kind || kind === "submit" || kind === "save" || disabled) return;
     switch (kind) {
       case "assign":
+        return perform({ kind, targets });
+      case "redistributeReturn":
         return perform({ kind, targets });
       case "transfer":
       case "appoint":
@@ -200,7 +211,15 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
           onClose={close}
         >
           <div className="kv-form">
-            {kind === "assign" && (
+            {kind === "redistributeReturn" && (
+              <Notice tone="amber">
+                После распределения текущее поручение исполнителя закроется.
+                Если прежнее управление примет рекомендацию, черновик
+                сохранится. При принятии другим управлением потребуется новый
+                ответ.
+              </Notice>
+            )}
+            {(kind === "assign" || kind === "redistributeReturn") && (
               <fieldset>
                 <legend>
                   Выберите одно или несколько курируемых управлений

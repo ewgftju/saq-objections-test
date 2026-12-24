@@ -147,7 +147,7 @@ export default function RecommendationDetailsPage({
     (role === "deputy" || isDemo) &&
     ["approval", "acceptance_approval", "return_approval"].includes(
       recommendation.status,
-    );
+    ) || ((role === "director" || isDemo) && recommendation.status === "acceptance_director_approval");
   const canSign =
     (role === "director" || isDemo) &&
     ["signature", "acceptance_signature", "return_signature"].includes(

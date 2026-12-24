@@ -239,6 +239,7 @@ export interface CaseRecommendation {
     | "sent"
     | "answered"
     | "acceptance_approval"
+    | "acceptance_director_approval"
     | "acceptance_signature"
     | "return_approval"
     | "return_signature"

@@ -541,6 +541,7 @@ function RecommendationStatusPanel({
     sent: "Направлена",
     answered: "Ответ получен",
     acceptance_approval: "Принятие на согласовании",
+    acceptance_director_approval: "Принятие на согласовании",
     acceptance_signature: "Принятие на подписании",
     return_approval: "Возврат на согласовании",
     return_signature: "Возврат на подписании",

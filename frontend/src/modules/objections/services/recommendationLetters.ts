@@ -1,4 +1,3 @@
-import { formatDate } from "../../../utils/dateFormat";
 import type { CaseRecommendation, ObjectionCase } from "../../../types";
 import { DEMO_USER } from "../../../config";
 import { auditAuthorityKazakhName } from "../../../utils/auditAuthority";
@@ -127,9 +126,6 @@ export function returnLetter(
       recommendationNumber(r) +
       " возвращается на доработку.",
     reason.trim() || "Причина возврата указана в приложении.",
-    due
-      ? "Просим направить доработанный ответ в срок до " + formatDate(due) + "."
-      : "",
   ]
     .filter(Boolean)
     .join("\n");

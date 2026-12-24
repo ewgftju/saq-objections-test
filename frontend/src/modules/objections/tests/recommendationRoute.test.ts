@@ -324,3 +324,40 @@ test("КВГА — отказ одного управления не снима�
   assert.equal(flow().redistributionCount, 1);
   for (const id of deputies) assert.equal(tasks(id).length, 1);
 });
+
+test("КВГА: зампред может распределить возвращённую рекомендацию и сохранить черновик прежнему управлению", () => {
+  for (const head of ["desk", "coordination"]) {
+    const { act, r, flow, sync, tasks } = assigned();
+    const due = r().dueDate;
+    act("desk-0", { kind: "submit", draft: { ...draft, approvers: [] } });
+    act("d1", { kind: "sign" });
+    const original = structuredClone(r().activity!.at(-1));
+    r().status = "returned";
+    r().returnReason = "Доработать";
+    sync();
+    const draftBefore = structuredClone(flow().draft);
+    assert.equal(tasks("desk-0").length, 1);
+    assert.throws(() =>
+      act("d1", { kind: "redistributeReturn", targets: ["audit"] }),
+    );
+    assert.throws(() =>
+      act("d2", { kind: "redistributeReturn", targets: ["audit"] }),
+    );
+    act("d2", {
+      kind: "redistributeReturn",
+      targets: ["desk", "coordination"],
+    });
+    assert.equal(tasks("desk-0").length, 0);
+    assert.equal(tasks("desk").length, 1);
+    assert.equal(tasks("coordination").length, 1);
+    act(head, { kind: "accept" });
+    assert.deepEqual(flow().draft, head === "desk" ? draftBefore : undefined);
+    assert.equal(flow().executor, head === "desk" ? "desk-0" : undefined);
+    assert.equal(tasks(head === "desk" ? "coordination" : "desk").length, 0);
+    assert.equal(r().dueDate, due);
+    assert.deepEqual(
+      r().activity!.find((e) => e.type === "response"),
+      original,
+    );
+  }
+});

@@ -1788,26 +1788,6 @@ export default function ObjectionsModule() {
       (item) => item.id === recommendation.caseId,
     );
     if (!caseItem) throw new Error("Обращение не найдено");
-    if (recommendation.channel === "external") {
-      recommendation.status = "executed";
-      recommendation.reviewDecision = "accept";
-      recommendation.executedAt = next.date;
-      addRecommendationActivity(recommendation, {
-        date: next.date,
-        actor: ROLES[model.role],
-        type: "executed",
-        title: "Исполнение рекомендации принято",
-        text: `Рабочий орган принял исполнение, зафиксированное через другую систему: ${recommendation.executionResult || "—"}`,
-      });
-      caseItem.history.push({
-        date: next.date,
-        actor: ROLES[model.role],
-        title: "Исполнение рекомендации принято",
-        text: "Ответ, поступивший через другую систему, принят рабочим органом.",
-      });
-      model.commit(next, "Исполнение рекомендации принято");
-      return;
-    }
     recommendation.status = "acceptance_approval";
     recommendation.reviewDecision = "accept";
     addRecommendationActivity(recommendation, {
@@ -1928,18 +1908,19 @@ export default function ObjectionsModule() {
   }
 
   function approveRecommendation(recommendationId: string) {
-    if (!["demo-superuser", "deputy"].includes(model.role))
-      throw new Error(
-        "Согласовать рекомендацию может только заместитель директора ДАВГА",
-      );
     const next = structuredClone(model.state);
     const recommendation = next.recommendations.find(
       (item) => item.id === recommendationId,
     );
+    const directorApproval = recommendation?.status === "acceptance_director_approval";
+    if (model.role !== "demo-superuser" && model.role !== (directorApproval ? "director" : "deputy"))
+      throw new Error("Согласование недоступно для вашей роли.");
     const nextStatus =
       recommendation?.status === "approval"
         ? "signature"
         : recommendation?.status === "acceptance_approval"
+          ? "acceptance_director_approval"
+          : recommendation?.status === "acceptance_director_approval"
           ? "acceptance_signature"
           : recommendation?.status === "return_approval"
             ? "return_signature"
@@ -1947,14 +1928,14 @@ export default function ObjectionsModule() {
     if (!recommendation || !nextStatus)
       throw new Error("Нет рекомендации для согласования");
     const approvedTitle=nextStatus==="return_signature" ? "Возврат на доработку согласован" :
-      nextStatus==="acceptance_signature" ? "Принятие исполнения согласовано" : "Рекомендация согласована";
+      nextStatus==="acceptance_signature" || nextStatus==="acceptance_director_approval" ? "Принятие исполнения согласовано" : "Рекомендация согласована";
     recommendation.status = nextStatus;
     addRecommendationActivity(recommendation, {
       date: next.date,
       actor: ROLES[model.role],
       type: "approved",
       title: approvedTitle,
-      text: "Направлена директору ДАВГА для подписания.",
+      text: nextStatus === "acceptance_director_approval" ? "Направлено директору ДАВГА на согласование." : "Направлено директору ДАВГА для подписания.",
     });
     const caseItem = next.cases.find(
       (item) => item.id === recommendation.caseId,
@@ -1963,7 +1944,7 @@ export default function ObjectionsModule() {
       date: next.date,
       actor: ROLES[model.role],
       title: approvedTitle,
-      text: "Документ направлен директору ДАВГА для подписания.",
+      text: nextStatus === "acceptance_director_approval" ? "Документ направлен директору ДАВГА на согласование." : "Документ направлен директору ДАВГА для подписания.",
     });
     next.notifications.push({
       id: `recommendation-sign-${recommendation.caseId}-${next.notifications.length + 1}`,
@@ -1974,9 +1955,9 @@ export default function ObjectionsModule() {
       date: next.date,
       read: false,
       kind: "recommendation",
-      text: `Подпишите рекомендацию или решение по её исполнению для обращения №${recommendation.caseReference}.`,
+      text: nextStatus === "acceptance_director_approval" ? `Согласуйте принятие исполнения рекомендации по обращению №${recommendation.caseReference}.` : `Подпишите рекомендацию или решение по её исполнению для обращения №${recommendation.caseReference}.`,
     });
-    model.commit(next, approvedTitle + ". Документ направлен на подписание.");
+    model.commit(next, approvedTitle + (nextStatus === "acceptance_director_approval" ? ". Направлено директору на согласование." : ". Документ направлен на подписание."));
 
   }
 

@@ -35,6 +35,8 @@ export function currentAction(r: Rec, role: Role, actor?: string) {
         return "Директор ДАВГА должен подписать рекомендацию.";
       case "acceptance_approval":
         return "Заместитель директора ДАВГА должен согласовать принятие исполнения.";
+      case "acceptance_director_approval":
+        return "Директор ДАВГА должен согласовать принятие исполнения.";
       case "acceptance_signature":
         return "Директор ДАВГА должен подписать решение о принятии исполнения.";
       case "return_approval":

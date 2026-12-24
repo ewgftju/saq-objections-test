@@ -10,6 +10,7 @@ export const RECOMMENDATION_STATUS_LABELS: Record<
   sent: "Направлена",
   answered: "Ответ получен",
   acceptance_approval: "Принятие на согласовании",
+  acceptance_director_approval: "Принятие на согласовании",
   acceptance_signature: "Принятие на подписании",
   return_approval: "Возврат на согласовании",
   return_signature: "Возврат на подписании",
@@ -58,7 +59,7 @@ export function recommendationStatusLabel(
 
 export function visibleForRole(recommendation: CaseRecommendation, role: Role) {
   if (role === "demo-superuser" || role === "work") return true;
-  if (recommendation.channel === "external") return role === "director";
+  if (recommendation.channel === "external") return role === "director" || (role === "deputy" && ["acceptance_approval", "acceptance_director_approval", "acceptance_signature", "executed"].includes(recommendation.status));
   if (role === "deputy") return true;
   if (role === "director") return recommendation.status !== "approval";
   return (
