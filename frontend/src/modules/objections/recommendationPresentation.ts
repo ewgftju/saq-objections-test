@@ -53,8 +53,7 @@ export function recommendationStatusLabel(
   if (["work", "demo-superuser"].includes(role)) {
     if (
       recommendation.status === "sent" &&
-      recommendation.channel !== "external" &&
-      ["kvga", "dvga"].includes(recommendationRecipientRole(recommendation) || "")
+      recommendation.channel !== "external"
     ) return "На исполнении";
   }
   if (role === recommendationRecipientRole(recommendation)) {
