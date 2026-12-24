@@ -7,6 +7,8 @@ import { syncRecommendations } from "../services/recommendationRoute";
 import {
   recommendationStatuses,
   recommendationStatusOptions,
+  recommendationStatusTones,
+  recommendationInternalTone,
 } from "../services/recommendationStatuses";
 
 test("Два статуса ДАВГА соответствуют этапу рекомендации и текущему документу", () => {
@@ -147,4 +149,68 @@ test("КВГА отображает распределение, отклонен
     "На перенаправлении",
   ])
     assert.ok(recommendationStatusOptions("kvga").internal.includes(status));
+});
+
+test("Цвета внутренних и внешних статусов определяются независимо", () => {
+  const s = addRecommendationExample(initialState(), "dvga");
+  syncRecommendations(s);
+  const r = s.recommendations.at(-1)!;
+  r.status = "sent";
+  assert.equal(recommendationStatuses(r, "work").internal, "Направлена");
+  assert.equal(recommendationStatusTones(r, "work").internal, "green");
+  assert.notEqual(recommendationStatusTones(r, "work").recommendation, "green");
+  r.status = "returned";
+  assert.equal(recommendationStatuses(r, "work").internal, "Направлена");
+  assert.equal(recommendationStatusTones(r, "work").internal, "green");
+  assert.notEqual(recommendationStatusTones(r, "work").recommendation, "green");
+  for (const status of [
+    "answered",
+    "return_approval",
+    "return_signature",
+    "return_revision",
+  ] as const) {
+    r.status = status;
+    assert.equal(recommendationStatuses(r, "dvga").internal, "Ответ направлен");
+    assert.equal(recommendationStatusTones(r, "dvga").internal, "green");
+    assert.notEqual(
+      recommendationStatusTones(r, "dvga").recommendation,
+      "green",
+    );
+  }
+  assert.equal(
+    recommendationInternalTone("Возврат направлен", "returned"),
+    "green",
+  );
+  for (const status of [
+    "draft",
+    "approval",
+    "signature",
+    "recommendation_revision",
+    "sent",
+    "answered",
+    "return_approval",
+    "return_signature",
+    "return_revision",
+    "returned",
+    "acceptance_approval",
+    "acceptance_director_approval",
+    "acceptance_signature",
+  ] as const) {
+    r.status = status;
+    for (const role of ["work", "dvga", "kvga"] as const)
+      assert.notEqual(
+        recommendationStatusTones(r, role).recommendation,
+        "green",
+        `${role}: ${status}`,
+      );
+  }
+  r.status = "executed";
+  assert.deepEqual(recommendationStatusTones(r, "work"), {
+    recommendation: "green",
+    internal: "green",
+  });
+  assert.deepEqual(recommendationStatusTones(r, "dvga"), {
+    recommendation: "green",
+    internal: "green",
+  });
 });
