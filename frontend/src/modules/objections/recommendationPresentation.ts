@@ -46,6 +46,17 @@ export function recommendationStatusLabel(
   recommendation: CaseRecommendation,
   role: Role,
 ) {
+  if (
+    recommendation.status === "returned" &&
+    ["work", "demo-superuser", "deputy", "director"].includes(role)
+  ) return "На доработке";
+  if (["work", "demo-superuser"].includes(role)) {
+    if (
+      recommendation.status === "sent" &&
+      recommendation.channel !== "external" &&
+      ["kvga", "dvga"].includes(recommendationRecipientRole(recommendation) || "")
+    ) return "На исполнении";
+  }
   if (role === recommendationRecipientRole(recommendation)) {
     if (/^(acceptance|return)_/.test(recommendation.status))
       return "Ответ направлен";
