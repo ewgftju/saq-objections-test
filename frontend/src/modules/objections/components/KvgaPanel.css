@@ -612,5 +612,6 @@
 .recommendation-statuses > div > span, .recommendation-panel-statuses small { color: var(--muted); font-size: 13px; }
 .recommendation-statuses .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .recommendation-panel-statuses { display: grid; gap: 2px; font-size: 13px; }
+.recommendation-panel-statuses .badge { justify-self: start; white-space: normal; }
 .recommendation-panel-statuses small:not(:first-child) { margin-top: 5px; }
 @media (max-width: 540px) { .recommendation-statuses { grid-template-columns: minmax(0, 1fr); } }
