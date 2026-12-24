@@ -236,6 +236,7 @@ export interface CaseRecommendation {
    * рекомендацию в кабинете SAQ.
    */
   status:
+    | "draft"
     | "approval"
     | "signature"
     | "recommendation_revision"
