@@ -1,5 +1,6 @@
 import type { CaseRecommendation, Role } from "../../../types";
 import { stage } from "./recommendationRoute";
+import { recommendationStatusTone } from "../recommendationPresentation";
 
 const davgaRoles: Role[] = ["work", "deputy", "director", "demo-superuser"];
 const preparation = [
@@ -97,4 +98,39 @@ export function recommendationStatusOptions(role: Role) {
         "Исполнена",
       ];
   return { recommendation, internal };
+}
+
+export function recommendationInternalTone(
+  label: string,
+  status: CaseRecommendation["status"],
+) {
+  if (
+    [
+      "Направлена",
+      "Ответ направлен",
+      "Возврат направлен",
+      "Исполнена",
+    ].includes(label)
+  )
+    return "green";
+  const tone = recommendationStatusTone(status);
+  return tone === "green" ? "blue" : tone;
+}
+
+export function recommendationStatusTones(
+  r: CaseRecommendation,
+  role: Role,
+  actor?: string,
+) {
+  const statuses = recommendationStatuses(r, role, actor);
+  const tone = recommendationStatusTone(r.status);
+  return {
+    recommendation:
+      statuses.recommendation === "Исполнена"
+        ? "green"
+        : tone === "green"
+          ? "blue"
+          : tone,
+    internal: recommendationInternalTone(statuses.internal, r.status),
+  };
 }
