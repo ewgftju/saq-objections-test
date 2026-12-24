@@ -517,6 +517,7 @@ export default function RecommendationDetailsPage({
                     )}
                     {(event.letter || files.length > 0) && (
                       <div className="rec-doc-group">
+                        <div className="rec-doc-heading">Документы</div>
                         {event.letter && (
                           <div className="rec-document-link">
                             <span
@@ -535,20 +536,28 @@ export default function RecommendationDetailsPage({
                             </div>
                             <RecommendationPrint
                               letter={event.letter}
-                              label="Просмотреть"
+                              label="Открыть печатную форму"
                             />
                           </div>
                         )}
                         {files.map((file, i) => (
-                          <div className="rec-doc-row" key={i}>
-                            <span>
-                              Приложение {files.length > 1 ? i + 1 : ""}
+                          <div className="rec-document-link rec-attachment" key={i}>
+                            <span className="rec-document-icon" aria-hidden="true">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M21 11.5 12.8 19.7a5 5 0 0 1-7.1-7.1l8.5-8.5a3.5 3.5 0 0 1 4.9 4.9l-8.5 8.5a2 2 0 0 1-2.8-2.8l7.8-7.8" />
+                              </svg>
                             </span>
+                            <div className="rec-document-info">
+                              <strong>{file.filename || file.name}</strong>
+                              <span>Приложение{files.length > 1 ? ` ${i + 1}` : ""}</span>
+                            </div>
                             <a
+                              className="rec-attachment-download"
                               download={file.filename || file.name}
                               href={file.dataUrl}
+                              aria-label={`Скачать приложение ${file.filename || file.name}`}
                             >
-                              {file.filename || file.name}
+                              Скачать
                             </a>
                           </div>
                         ))}
