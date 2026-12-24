@@ -594,3 +594,8 @@
   .recommendation-filter-footer { grid-column: auto; }
   .recommendation-range-popover { width: min(380px, calc(100vw - 56px)); }
 }
+.rec-event-due { display: inline-block; margin-left: 12px; color: #526a7c; font-size: 13px; }
+.rec-external-text { margin-top: 10px; color: #176b92; font-size: 14px; }
+.rec-external-text summary { cursor: pointer; }
+.rec-external-text p { margin: 8px 0 0; color: #263a4a; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+@media (max-width: 650px) { .rec-event-due { display: block; margin: 5px 0 0; } }

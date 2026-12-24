@@ -334,21 +334,25 @@ export default function RecommendationDetailsPage({
         </div>
       </section>
       <section className="recommendation-info-grid">
-        <div>
-          <span>Кому направлена</span>
-          <strong>{recommendation.recipient}</strong>
-        </div>
-        <div>
-          <span>Способ направления</span>
-          <strong>
-            {recommendation.channel === "external"
-              ? recommendation.deliveryPath || "Другая система"
-              : "Кабинет SAQ"}
-          </strong>
-          {recommendation.registrationNumber && (
-            <small>№ {recommendation.registrationNumber}</small>
-          )}
-        </div>
+        {isDavga(role) && (
+          <>
+            <div>
+              <span>Кому направлена</span>
+              <strong>{recommendation.recipient}</strong>
+            </div>
+            <div>
+              <span>Способ направления</span>
+              <strong>
+                {recommendation.channel === "external"
+                  ? recommendation.deliveryPath || "Другая система"
+                  : "Кабинет SAQ"}
+              </strong>
+              {recommendation.registrationNumber && (
+                <small>№ {recommendation.registrationNumber}</small>
+              )}
+            </div>
+          </>
+        )}
         <div>
           <span>Дата направления</span>
           <strong>
@@ -373,12 +377,14 @@ export default function RecommendationDetailsPage({
           <span>Результат исполнения</span>
           <strong>{recommendation.executionResult || "Не указан"}</strong>
         </div>
-        <div>
-          <span>Обращение</span>
-          <Button onClick={() => onOpenCase(recommendation.caseId)}>
-            № {recommendation.caseReference}
-          </Button>
-        </div>
+        {isDavga(role) && (
+          <div>
+            <span>Обращение</span>
+            <Button onClick={() => onOpenCase(recommendation.caseId)}>
+              № {recommendation.caseReference}
+            </Button>
+          </div>
+        )}
       </section>
       <section className="card recommendation-timeline-card">
         <div
@@ -470,12 +476,46 @@ export default function RecommendationDetailsPage({
                       <div>
                         <h4>{event.title}</h4>
                         <span>{event.actor}</span>
+                        {event.dueDate && (
+                          <span className="rec-event-due">
+                            {event.type === "returnDraft"
+                              ? "Предлагаемый срок"
+                              : event.type === "return"
+                                ? "Новый срок"
+                                : "Срок исполнения"}{" "}
+                            — {formatDate(event.dueDate)}
+                          </span>
+                        )}
                       </div>
                       <time>
                         {formatDate(event.date)} {event.time}
                       </time>
                     </div>
-                    {event.text && <p>{event.text}</p>}
+                    {event.text &&
+                      !event.letter &&
+                      (event.internal ||
+                        ![
+                          "created",
+                          "signed",
+                          "response",
+                          "return",
+                          "returnDraft",
+                        ].includes(event.type)) && <p>{event.text}</p>}
+                    {event.text &&
+                      !event.letter &&
+                      !event.internal &&
+                      [
+                        "created",
+                        "signed",
+                        "response",
+                        "return",
+                        "returnDraft",
+                      ].includes(event.type) && (
+                        <details className="rec-external-text">
+                          <summary>Содержание документа</summary>
+                          <p>{event.text}</p>
+                        </details>
+                      )}
                     {(event.letter || files.length > 0) && (
                       <div className="rec-doc-group">
                         {event.letter && (
@@ -513,18 +553,6 @@ export default function RecommendationDetailsPage({
                       <div className="recommendation-event-fact">
                         <span>Результат исполнения</span>
                         <strong>{event.executionResult}</strong>
-                      </div>
-                    )}
-                    {event.dueDate && (
-                      <div className="recommendation-event-fact">
-                        <span>
-                          {event.type === "returnDraft"
-                            ? "Предлагаемый срок исполнения"
-                            : event.type === "return"
-                              ? "Новый срок исполнения"
-                              : "Срок исполнения"}
-                        </span>
-                        <strong>{formatDate(event.dueDate)}</strong>
                       </div>
                     )}
                   </div>
