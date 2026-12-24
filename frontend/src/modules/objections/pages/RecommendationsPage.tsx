@@ -128,7 +128,7 @@ export default function RecommendationsPage({
       />
       <>
         <section
-          className="card recommendation-filters"
+          className={`card recommendation-filters${authority ? " recommendation-filters--authority" : ""}`}
           aria-label="Фильтры рекомендаций"
         >
           <div className="recommendation-filter-selects">
@@ -146,15 +146,17 @@ export default function RecommendationsPage({
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>Кому направлена</span>
-              <input
-                type="search"
-                placeholder="Наименование получателя"
-                value={recipient}
-                onChange={(e) => setRecipient(e.target.value)}
-              />
-            </label>
+            {!authority && (
+              <label className="field">
+                <span>Кому направлена</span>
+                <input
+                  type="search"
+                  placeholder="Наименование получателя"
+                  value={recipient}
+                  onChange={(e) => setRecipient(e.target.value)}
+                />
+              </label>
+            )}
             {role === "director" && (
               <label className="field">
                 <span>Исполнитель рабочего органа</span>
