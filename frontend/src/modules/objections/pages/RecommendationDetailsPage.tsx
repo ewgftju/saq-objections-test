@@ -38,6 +38,7 @@ import {
   type RouteAction,
 } from "../services/recommendationRoute";
 import { RecommendationPanel } from "../components/RecommendationPanel";
+import { revisionDraft } from "../services/recommendationDavgaRevision";
 
 export default function RecommendationDetailsPage({
   recommendation,
@@ -52,6 +53,8 @@ export default function RecommendationDetailsPage({
   onReturnExternalForRevision,
   onApprove,
   onSign,
+  onReturnDavgaDraft,
+  onResubmitDavgaDraft,
   caseItem,
   actor,
   onRoute,
@@ -93,6 +96,8 @@ export default function RecommendationDetailsPage({
   ) => void | Promise<void>;
   onApprove: (id: string) => void;
   onSign: (id: string) => void;
+  onReturnDavgaDraft: (id: string, reason: string) => void;
+  onResubmitDavgaDraft: (id: string, data: { text: string; dueDate: string; recipientRole?: Role; keep: number[]; files: File[] }) => Promise<void>;
   actor?: string;
   onRoute?: (cmd: RouteAction) => Promise<void>;
 }) {
@@ -105,6 +110,13 @@ export default function RecommendationDetailsPage({
   const [reason, setReason] = useState("");
   const [due, setDue] = useState(recommendation.dueDate || "");
   const [returnError, setReturnError] = useState("");
+  const [davgaReturnOpen, setDavgaReturnOpen] = useState(false);
+  const [revisionOpen, setRevisionOpen] = useState(false);
+  const [revisionPreview, setRevisionPreview] = useState(false);
+  const [revisionText, setRevisionText] = useState("");
+  const [revisionDue, setRevisionDue] = useState("");
+  const [revisionRecipient, setRevisionRecipient] = useState<Role>("dvga");
+  const [revisionError, setRevisionError] = useState("");
   const external = recommendation.channel === "external";
   const closeReturn = () => {
     setReturnOpen(false);
@@ -158,6 +170,13 @@ export default function RecommendationDetailsPage({
     ["signature", "return_signature"].includes(
       recommendation.status,
     );
+  const canReturnDavgaDraft =
+    ((role === "deputy" || isDemo) && ["approval", "return_approval"].includes(recommendation.status)) ||
+    ((role === "director" || isDemo) && ["signature", "return_signature"].includes(recommendation.status));
+  const canReviseDavgaDraft = isWork && ["recommendation_revision", "return_revision"].includes(recommendation.status);
+  const revisingRecommendation = recommendation.status === "recommendation_revision";
+  const draft = canReviseDavgaDraft ? revisionDraft(recommendation) : undefined;
+  const revisionFiles = draft ? documents.filter(d => d.recommendationId === recommendation.id && d.recommendationActivityId === draft.id && d.dataUrl && d.kind === (revisingRecommendation ? "recommendation-attachment" : "recommendation-return-attachment")) : [];
 
   const events = useMemo(() => {
     if (recommendation.activity?.length) return recommendation.activity;
@@ -303,6 +322,7 @@ export default function RecommendationDetailsPage({
           <div className="rec-next-action">
             {currentAction(recommendation, role, actor)}
           </div>
+          {canReviseDavgaDraft && <Notice tone="amber">Причина возврата: {recommendation.activity?.filter(e => e.type === "davgaRevision").at(-1)?.text}</Notice>}
           {internal ? (
             <RecommendationPanel
               item={recommendation}
@@ -333,14 +353,18 @@ export default function RecommendationDetailsPage({
                 ? "Доработать исполнение"
                 : "Направить исполнение"}
             </Button>
-          ) : canApprove ? (
-            <Button primary onClick={() => onApprove(recommendation.id)}>
-              Согласовать
-            </Button>
-          ) : canSign ? (
-            <Button primary onClick={() => onSign(recommendation.id)}>
-              Подписать
-            </Button>
+          ) : canReviseDavgaDraft ? (
+            <Button primary onClick={() => {
+              setRevisionText(revisingRecommendation ? recommendation.text : draft?.text === "Причина возврата указана в приложении." ? "" : draft?.text || "");
+              setRevisionDue(draft?.dueDate || recommendation.dueDate || "");
+              setRevisionRecipient(recipientRole || "dvga");
+              setRevisionError(""); setRevisionPreview(false); setRevisionOpen(true);
+            }}>Доработать документ</Button>
+          ) : canApprove || canSign ? (
+            <div className="recommendation-action-buttons">
+              {canApprove ? <Button primary onClick={() => onApprove(recommendation.id)}>Согласовать</Button> : <Button primary onClick={() => onSign(recommendation.id)}>Подписать</Button>}
+              {canReturnDavgaDraft && <Button onClick={() => { setRevisionError(""); setDavgaReturnOpen(true); }}>Вернуть на доработку</Button>}
+            </div>
           ) : null}
         </div>
       </section>
@@ -586,6 +610,52 @@ export default function RecommendationDetailsPage({
           </div>
         )}
       </section>
+      {davgaReturnOpen && (
+        <Modal title="Возврат на доработку рабочему органу" onClose={() => setDavgaReturnOpen(false)}>
+          <form onSubmit={event => {
+            event.preventDefault();
+            try {
+              onReturnDavgaDraft(recommendation.id, String(new FormData(event.currentTarget).get("reason") || ""));
+              setDavgaReturnOpen(false);
+            } catch (error) { setRevisionError(error instanceof Error ? error.message : "Не удалось вернуть документ."); }
+          }}>
+            <label className="field"><span>Причина возврата <span className="required">*</span></span><textarea name="reason" rows={4} required /></label>
+            {revisionError && <p role="alert" className="required">{revisionError}</p>}
+            <div className="actions"><Button onClick={() => setDavgaReturnOpen(false)}>Отмена</Button><Button primary type="submit">Вернуть на доработку</Button></div>
+          </form>
+        </Modal>
+      )}
+      {revisionOpen && (
+        <Modal title={revisingRecommendation ? "Доработка рекомендации" : "Доработка возврата"} wide onClose={() => setRevisionOpen(false)}>
+          <form onInvalidCapture={() => setRevisionPreview(false)} onSubmit={async event => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            try {
+              await onResubmitDavgaDraft(recommendation.id, {
+                text: revisionText, dueDate: revisionDue, recipientRole: revisingRecommendation ? revisionRecipient : undefined,
+                keep: form.getAll("keepAttachment").map(Number),
+                files: form.getAll("revisionFiles").filter((f): f is File => f instanceof File && !!f.name),
+              });
+              setRevisionOpen(false); setRevisionPreview(false);
+            } catch (error) { setRevisionError(error instanceof Error ? error.message : "Не удалось направить документ."); setRevisionPreview(false); }
+          }}>
+            <div className="request-modal-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={!revisionPreview} className={!revisionPreview ? "active" : ""} onClick={() => setRevisionPreview(false)}>Реквизиты</button>
+              <button type="button" role="tab" aria-selected={revisionPreview} className={revisionPreview ? "active" : ""} onClick={() => setRevisionPreview(true)}>Печатная форма</button>
+            </div>
+            {revisionPreview && caseItem && <LetterPreview letter={revisingRecommendation ? outgoingLetter(caseItem, revisionRecipient, revisionText, recommendation.executor) : returnLetter(caseItem, recommendation, revisionText, revisionDue)} />}
+            <div hidden={revisionPreview}>
+              {revisingRecommendation && <label className="field"><span>Кому направить рекомендацию <span className="required">*</span></span><select value={revisionRecipient} onChange={event => setRevisionRecipient(event.target.value as Role)}><option value="dvga">Кабинет ДВГА</option><option value="kvga">Кабинет КВГА</option><option value="subject">Кабинет объекта</option><option value="higher">Кабинет вышестоящего органа</option></select></label>}
+              <label className="field"><span>{revisingRecommendation ? "Срок исполнения рекомендации" : "Новый срок исполнения"} <span className="required">*</span></span><input type="date" value={revisionDue} onChange={event => setRevisionDue(event.target.value)} required /></label>
+              <label className="field"><span>{revisingRecommendation ? "Текст рекомендации" : "Причина возврата"}{revisingRecommendation && <span className="required"> *</span>}</span><textarea value={revisionText} onChange={event => setRevisionText(event.target.value)} rows={5} required={revisingRecommendation} /></label>
+              {revisionFiles.length > 0 && <div className="field"><span>Сохранить приложения</span>{revisionFiles.map((file, index) => <label key={index} style={{display:"block", marginTop: 6}}><input style={{width:"auto", marginRight:8}} type="checkbox" name="keepAttachment" value={index} defaultChecked />{file.filename || file.name}</label>)}</div>}
+              <label className="field"><span>Добавить приложения</span><input type="file" name="revisionFiles" multiple /></label>
+              {revisionError && <p role="alert" className="required">{revisionError}</p>}
+            </div>
+            <div className="actions"><Button onClick={() => setRevisionOpen(false)}>Отмена</Button><Button primary type="submit">Повторно направить на согласование</Button></div>
+          </form>
+        </Modal>
+      )}
       {responseOpen && (
         <Modal
           title={
