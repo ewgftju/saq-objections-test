@@ -2,6 +2,7 @@ import { LetterPreview } from "./components/RecommendationPrint";
 import { assignOutgoingNumber, registerReturn, returnLetter } from "./services/recommendationLetters";
 import { canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible, notifyDavgaRecommendationResponse } from "./services/recommendationRoute";
 import { staffLabel } from "./services/authorityDirectory";
+import { returnDavgaDraft, resubmitDavgaDraft, recipientCanSeeRecommendationDocument } from "./services/recommendationDavgaRevision";
 import { visibleForRole, recommendationRecipientRole } from "./recommendationPresentation";
 import AuthorityAssignments from "./pages/AuthorityAssignments";
 import { draftAttachments } from "./components/KvgaReview";
@@ -346,13 +347,18 @@ export default function ObjectionsModule() {
   const allowedRecommendation = (item:CaseRecommendation) => visibleForRole(item,model.role) && (!authority || canSeeRecommendation(item,actor));
   const visibleRecommendations = model.state.recommendations.filter(allowedRecommendation);
   const accessibleIds = new Set(visibleRecommendations.map(item => item.id));
-  const cabinetCases = authority ? model.state.cases.map(item => {
-    const view = authorityView(item, actor);
+  const isDavgaCabinet = ["work", "deputy", "director", "demo-superuser"].includes(model.role);
+  const cabinetCases = isDavgaCabinet ? model.state.cases : model.state.cases.map(item => {
+    const view = authority ? authorityView(item, actor) : item;
     return {
       ...view,
-      documents: view.documents.filter(d => !d.recommendationId || accessibleIds.has(d.recommendationId)),
+      documents: view.documents.filter(d => {
+        if (!d.recommendationId) return true;
+        const recommendation = visibleRecommendations.find(r => r.id === d.recommendationId);
+        return !!recommendation && recipientCanSeeRecommendationDocument(d, recommendation);
+      }),
     };
-  }) : model.state.cases;
+  });
   const c = cabinetCases.find((item) => item.id === model.route.caseId);
   const visibleCases = cabinetCases.filter((item) => caseVisibleToRole(item, model.role) && !(authority==="kvga" && actor.includes("-") && !item.requests.length));
   const openedDoc = dialog?.type==="document" ? dialog.document : undefined;
@@ -1939,6 +1945,17 @@ export default function ObjectionsModule() {
     model.commit(next, "Принятие исполнения согласовано");
   }
 
+  function returnDavgaRecommendationDraft(id: string, reason: string) {
+    const next = returnDavgaDraft(model.state, id, model.role, reason);
+    model.commit(next, "Документ возвращён рабочему органу на доработку");
+  }
+
+  async function resubmitDavgaRecommendationDraft(id: string, data: { text: string; dueDate: string; recipientRole?: import("../../types").Role; keep: number[]; files: File[] }) {
+    const files = await readActionAttachments(data.files);
+    const next = resubmitDavgaDraft(model.state, id, model.role, { ...data, files: files.map(({file, dataUrl}) => ({name:file.name, dataUrl})) });
+    model.commit(next, "Доработанный документ направлен на согласование");
+  }
+
   function approveRecommendation(recommendationId: string) {
     const next = structuredClone(model.state);
     const recommendation = next.recommendations.find(
@@ -2565,6 +2582,8 @@ export default function ObjectionsModule() {
               }
               onApprove={approveRecommendation}
               onSign={signRecommendation}
+              onReturnDavgaDraft={returnDavgaRecommendationDraft}
+              onResubmitDavgaDraft={resubmitDavgaRecommendationDraft}
             />
           ) : (
             <><Notice tone="amber">Рекомендация недоступна для выбранного сотрудника или этапа.</Notice>
