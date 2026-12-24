@@ -950,10 +950,10 @@ td .subline {
 }
 .recommendation-page-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+  gap: 16px;
   margin-bottom: 18px;
-  padding: 22px;
+  padding: 16px 20px;
   border: 1px solid var(--line-soft);
   border-radius: 10px;
   background: white;
@@ -962,6 +962,19 @@ td .subline {
   margin-top: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
+}
+.recommendation-page-head .rec-identities {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.recommendation-page-head .rec-identities strong,
+.recommendation-page-head .rec-identities small {
+  display: block;
+}
+.recommendation-page-head .rec-identities small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
 }
 .recommendation-current-action {
   display: grid;

@@ -30,7 +30,7 @@ import {
 } from "../recommendationPresentation";
 
 import { EXECUTION_RESULT_OPTIONS } from "../recommendationPresentation";
-import { person, unitById } from "../services/authorityDirectory";
+import { letterPerson, person, unitById } from "../services/authorityDirectory";
 import {
   routedRole,
   responsible,
@@ -212,7 +212,11 @@ export default function RecommendationDetailsPage({
     letter,
   );
   const executor = executorName(recommendation);
-  const showPerson = isDavga(role) && managed && routing;
+  const showPerson = isDavga(role) && managed;
+  const assignedExecutor = routing?.executor ? letterPerson(routing.executor) : undefined;
+  const executorUnit = routing?.executor
+    ? unitById(routing.executor.split("-")[0])?.name || (managed === "dvga" ? "ДВГА" : "КВГА")
+    : undefined;
   const recipientTitle = managed === "dvga" ? "ДВГА" : "КВГА";
   const docEvents = timeline.filter(
     (event) =>
@@ -244,9 +248,16 @@ export default function RecommendationDetailsPage({
             <div className="rec-identities">
               <div>
                 <span>Исполнитель {recipientTitle}</span>
-                {executor || "Не назначен"}
+                {assignedExecutor ? (
+                  <>
+                    <strong>{assignedExecutor.fullName}</strong>
+                    <small>{assignedExecutor.position}{executorUnit ? ` · ${executorUnit}` : ""}</small>
+                  </>
+                ) : (
+                  "Исполнитель не назначен"
+                )}
               </div>
-              {routing.owner && managed === "kvga" && (
+              {routing?.owner && managed === "kvga" && (
                 <div>
                   <span>Ответственное управление</span>
                   {unitById(routing.owner)?.name}
