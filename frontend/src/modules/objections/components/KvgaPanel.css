@@ -567,8 +567,18 @@
 .recommendation-filter-dates label { display: flex; align-items: center; gap: 8px; min-width: 0; color: #667b89; font-size: 13px; }
 .recommendation-filter-dates label span { flex: 0 0 16px; }
 .recommendation-filter-footer { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 2px; color: var(--muted); font-size: 13px; }
+.recommendation-filters--authority { grid-template-columns: minmax(180px, .7fr) repeat(2, minmax(260px, 1fr)); }
+.recommendation-filters--authority .recommendation-filter-selects { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1100px) {
+  .recommendation-filters--authority { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recommendation-filters--authority .recommendation-filter-selects { grid-column: 1 / -1; }
+  .recommendation-filters--authority .recommendation-filter-selects .field { max-width: 340px; }
+}
 @media (max-width: 800px) {
   .recommendation-filters { grid-template-columns: minmax(0, 1fr); }
+  .recommendation-filters--authority { grid-template-columns: minmax(0, 1fr); }
+  .recommendation-filters--authority .recommendation-filter-selects { grid-column: auto; }
+  .recommendation-filters--authority .recommendation-filter-selects .field { max-width: none; }
   .recommendation-filter-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recommendation-filter-footer { grid-column: auto; }
 }
