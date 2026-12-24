@@ -1,13 +1,10 @@
 import { executorName, isDavga } from "../services/recommendationHistory";
 import { useEffect, useState } from "react";
-import { recommendationStatuses, recommendationStatusOptions } from "../services/recommendationStatuses";
+import { recommendationStatuses, recommendationStatusOptions, recommendationStatusTones } from "../services/recommendationStatuses";
 import { Button, Notice, PageHeading } from "../../../components/ui";
 import type { CaseRecommendation, Role } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
-import {
-  recommendationStatusTone,
-  visibleForRole,
-} from "../recommendationPresentation";
+import { visibleForRole } from "../recommendationPresentation";
 
 export default function RecommendationsPage({
   recommendations,
@@ -248,13 +245,13 @@ export default function RecommendationsPage({
                     {!authority && <td>{recommendation.caseReference}</td>}
                     <td>
                       <span
-                        className={`badge ${recommendationStatusTone(recommendation.status)}`}
+                        className={`badge ${recommendationStatusTones(recommendation, role, actor).recommendation}`}
                       >
                         {recommendationStatuses(recommendation, role, actor).recommendation}
                       </span>
                     </td>
                     <td>
-                      <span className={`badge ${recommendationStatusTone(recommendation.status)}`}>
+                      <span className={`badge ${recommendationStatusTones(recommendation, role, actor).internal}`}>
                         {recommendationStatuses(recommendation, role, actor).internal}
                       </span>
                     </td>
