@@ -54,6 +54,7 @@ export default function RecommendationDetailsPage({
   onApprove,
   onSign,
   onReturnDavgaDraft,
+  onRecallRecommendation,
   onResubmitDavgaDraft,
   caseItem,
   actor,
@@ -97,6 +98,7 @@ export default function RecommendationDetailsPage({
   onApprove: (id: string) => void;
   onSign: (id: string) => void;
   onReturnDavgaDraft: (id: string, reason: string) => void;
+  onRecallRecommendation: (id: string) => void;
   onResubmitDavgaDraft: (id: string, data: { text: string; dueDate: string; recipientRole?: Role; keep: number[]; files: File[] }) => Promise<void>;
   actor?: string;
   onRoute?: (cmd: RouteAction) => Promise<void>;
@@ -173,8 +175,9 @@ export default function RecommendationDetailsPage({
   const canReturnDavgaDraft =
     ((role === "deputy" || isDemo) && ["approval", "return_approval"].includes(recommendation.status)) ||
     ((role === "director" || isDemo) && ["signature", "return_signature"].includes(recommendation.status));
-  const canReviseDavgaDraft = isWork && ["recommendation_revision", "return_revision"].includes(recommendation.status);
-  const revisingRecommendation = recommendation.status === "recommendation_revision";
+  const canReviseDavgaDraft = isWork && ["draft", "recommendation_revision", "return_revision"].includes(recommendation.status);
+  const revisingRecommendation = ["draft", "recommendation_revision"].includes(recommendation.status);
+  const canRecallRecommendation = isWork && recommendation.channel !== "external" && !recommendation.sentAt && ["approval", "signature"].includes(recommendation.status);
   const draft = canReviseDavgaDraft ? revisionDraft(recommendation) : undefined;
   const revisionFiles = draft ? documents.filter(d => d.recommendationId === recommendation.id && d.recommendationActivityId === draft.id && d.dataUrl && d.kind === (revisingRecommendation ? "recommendation-attachment" : "recommendation-return-attachment")) : [];
 
@@ -322,7 +325,7 @@ export default function RecommendationDetailsPage({
           <div className="rec-next-action">
             {currentAction(recommendation, role, actor)}
           </div>
-          {canReviseDavgaDraft && <Notice tone="amber">Причина возврата: {recommendation.activity?.filter(e => e.type === "davgaRevision").at(-1)?.text}</Notice>}
+          {canReviseDavgaDraft && recommendation.status !== "draft" && <Notice tone="amber">Причина возврата: {recommendation.activity?.filter(e => e.type === "davgaRevision").at(-1)?.text}</Notice>}
           {internal ? (
             <RecommendationPanel
               item={recommendation}
@@ -359,7 +362,9 @@ export default function RecommendationDetailsPage({
               setRevisionDue(draft?.dueDate || recommendation.dueDate || "");
               setRevisionRecipient(recipientRole || "dvga");
               setRevisionError(""); setRevisionPreview(false); setRevisionOpen(true);
-            }}>Доработать документ</Button>
+            }}>{recommendation.status === "draft" ? "Редактировать черновик" : "Доработать документ"}</Button>
+          ) : canRecallRecommendation ? (
+            <Button onClick={() => onRecallRecommendation(recommendation.id)}>Отозвать рекомендацию</Button>
           ) : canApprove || canSign ? (
             <div className="recommendation-action-buttons">
               {canApprove ? <Button primary onClick={() => onApprove(recommendation.id)}>Согласовать</Button> : <Button primary onClick={() => onSign(recommendation.id)}>Подписать</Button>}
@@ -626,7 +631,7 @@ export default function RecommendationDetailsPage({
         </Modal>
       )}
       {revisionOpen && (
-        <Modal title={revisingRecommendation ? "Доработка рекомендации" : "Доработка возврата"} wide onClose={() => setRevisionOpen(false)}>
+        <Modal title={recommendation.status === "draft" ? "Черновик рекомендации" : revisingRecommendation ? "Доработка рекомендации" : "Доработка возврата"} wide onClose={() => setRevisionOpen(false)}>
           <form onInvalidCapture={() => setRevisionPreview(false)} onSubmit={async event => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -652,7 +657,7 @@ export default function RecommendationDetailsPage({
               <label className="field"><span>Добавить приложения</span><input type="file" name="revisionFiles" multiple /></label>
               {revisionError && <p role="alert" className="required">{revisionError}</p>}
             </div>
-            <div className="actions"><Button onClick={() => setRevisionOpen(false)}>Отмена</Button><Button primary type="submit">Повторно направить на согласование</Button></div>
+            <div className="actions"><Button onClick={() => setRevisionOpen(false)}>Отмена</Button><Button primary type="submit">{recommendation.status === "draft" ? "Направить на согласование" : "Повторно направить на согласование"}</Button></div>
           </form>
         </Modal>
       )}
