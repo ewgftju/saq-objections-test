@@ -25,7 +25,6 @@ import type {
 import { formatDate } from "../../../utils/dateFormat";
 import {
   recommendationRecipientRole,
-  recommendationStatusLabel,
   recommendationStatusTone,
 } from "../recommendationPresentation";
 
@@ -34,10 +33,10 @@ import { letterPerson, person, unitById } from "../services/authorityDirectory";
 import {
   routedRole,
   responsible,
-  stage,
   type RouteAction,
 } from "../services/recommendationRoute";
 import { RecommendationPanel } from "../components/RecommendationPanel";
+import { recommendationStatuses } from "../services/recommendationStatuses";
 import { revisionDraft } from "../services/recommendationDavgaRevision";
 
 export default function RecommendationDetailsPage({
@@ -240,6 +239,7 @@ export default function RecommendationDetailsPage({
     ? unitById(routing.executor.split("-")[0])?.name || (managed === "dvga" ? "ДВГА" : "КВГА")
     : undefined;
   const recipientTitle = managed === "dvga" ? "ДВГА" : "КВГА";
+  const statuses = recommendationStatuses(recommendation, role, actor);
   const docEvents = timeline.filter(
     (event) =>
       event.letter ||
@@ -260,12 +260,10 @@ export default function RecommendationDetailsPage({
       />
       <section className="recommendation-page-head">
         <div>
-          <span
-            className={`badge ${recommendationStatusTone(recommendation.status)}`}
-          >
-            {(internal && stage(recommendation, actor)) ||
-              recommendationStatusLabel(recommendation, role)}
-          </span>
+          <div className="recommendation-statuses">
+            <div><span>Статус рекомендации</span><strong className={`badge ${recommendationStatusTone(recommendation.status)}`}>{statuses.recommendation}</strong></div>
+            <div><span>Внутренний статус</span><strong className={`badge ${recommendationStatusTone(recommendation.status)}`}>{statuses.internal}</strong></div>
+          </div>
           {showPerson && (
             <div className="rec-identities">
               <div>
