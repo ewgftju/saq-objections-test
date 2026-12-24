@@ -1,11 +1,10 @@
 import { executorName, isDavga } from "../services/recommendationHistory";
 import { useEffect, useState } from "react";
-import { stage } from "../services/recommendationRoute";
+import { recommendationStatuses, recommendationStatusOptions } from "../services/recommendationStatuses";
 import { Button, Notice, PageHeading } from "../../../components/ui";
 import type { CaseRecommendation, Role } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
 import {
-  recommendationStatusLabel,
   recommendationStatusTone,
   visibleForRole,
 } from "../recommendationPresentation";
@@ -28,6 +27,7 @@ export default function RecommendationsPage({
     visibleForRole(recommendation, role),
   );
   const [status, setStatus] = useState("");
+  const [internalStatus, setInternalStatus] = useState("");
   const [recipient, setRecipient] = useState("");
   const [executor, setExecutor] = useState("");
   const authority = role === "kvga" || role === "dvga";
@@ -37,6 +37,7 @@ export default function RecommendationsPage({
   const [dueTo, setDueTo] = useState("");
   useEffect(() => {
     setStatus("");
+    setInternalStatus("");
     setRecipient("");
     setExecutor("");
     setSentFrom("");
@@ -44,52 +45,15 @@ export default function RecommendationsPage({
     setDueFrom("");
     setDueTo("");
   }, [role]);
-  const statusOf = (item: CaseRecommendation) =>
-    ((role === "kvga" || role === "dvga") && stage(item, actor)) ||
-    recommendationStatusLabel(item, role);
-  const davgaStatuses = [
-    "Черновик",
-    "На согласовании",
-    "На подписании",
-    "Направлена",
-    "Направлена через другую систему",
-    "Ответ получен",
-    "На доработке",
-    "На доработке у рабочего органа",
-    ...(!isWork ? ["Возврат на согласовании", "Возврат на подписании"] : []),
-    "Принятие на согласовании",
-    "Исполнена",
-  ];
-  const kvgaStatuses = [
-    "Распределение",
-    "На рассмотрении управления",
-    "Повторное распределение",
-    "Назначение исполнителя",
-    "На исполнении",
-    "На перенаправлении",
-    "На доработке по замечаниям ДАВГА",
-    "На доработке по замечаниям руководителя",
-    "На доработке по замечаниям согласующего",
-    "На согласовании",
-    "На подписании",
-    "Ответ направлен",
-    "Отклонено вами",
-    "Исполнена",
-  ];
   const executors = [...new Set(visibleRecommendations.map(item => item.letter?.executor || item.executor).filter((name): name is string => Boolean(name)))].sort((a,b) => a.localeCompare(b,"ru"));
-  const statuses = isDavga(role)
-    ? davgaStatuses
-    : role === "kvga"
-      ? kvgaStatuses
-      : [...new Set(visibleRecommendations.map(statusOf))].sort((a, b) =>
-          a.localeCompare(b, "ru"),
-        );
+  const statuses = recommendationStatusOptions(role);
   const within = (date: string | undefined, from: string, to: string) =>
     (!from && !to) ||
     (!!date && (!from || date >= from) && (!to || date <= to));
   const filtered = visibleRecommendations.filter(
     (item) =>
-      (!status || statusOf(item) === status) &&
+      (!status || recommendationStatuses(item, role, actor).recommendation === status) &&
+      (!internalStatus || recommendationStatuses(item, role, actor).internal === internalStatus) &&
       (!recipient.trim() ||
         item.recipient
           .toLocaleLowerCase("ru")
@@ -99,10 +63,11 @@ export default function RecommendationsPage({
       within(item.revisionDueDate || item.dueDate, dueFrom, dueTo),
   );
   const hasFilters = Boolean(
-    status || recipient || executor || sentFrom || sentTo || dueFrom || dueTo,
+    status || internalStatus || recipient || executor || sentFrom || sentTo || dueFrom || dueTo,
   );
   const resetFilters = () => {
     setStatus("");
+    setInternalStatus("");
     setRecipient("");
     setExecutor("");
     setSentFrom("");
@@ -135,17 +100,24 @@ export default function RecommendationsPage({
         >
           <div className="recommendation-filter-selects">
             <label className="field">
-              <span>Статус</span>
+              <span>Статус рекомендации</span>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
               >
                 <option value="">Все статусы</option>
-                {statuses.map((item) => (
+                {statuses.recommendation.map((item) => (
                   <option key={item} value={item}>
                     {item}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Внутренний статус</span>
+              <select value={internalStatus} onChange={(e) => setInternalStatus(e.target.value)}>
+                <option value="">Все статусы</option>
+                {statuses.internal.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
             {!authority && (
@@ -209,7 +181,8 @@ export default function RecommendationsPage({
                   <th>Дата направления</th>
                   <th>Срок исполнения</th>
                   {!authority && <th>№ обращения</th>}
-                  <th>Статус</th>
+                  <th>Статус рекомендации</th>
+                  <th>Внутренний статус</th>
                 </tr>
               </thead>
               <tbody>
@@ -277,7 +250,12 @@ export default function RecommendationsPage({
                       <span
                         className={`badge ${recommendationStatusTone(recommendation.status)}`}
                       >
-                        {statusOf(recommendation)}
+                        {recommendationStatuses(recommendation, role, actor).recommendation}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`badge ${recommendationStatusTone(recommendation.status)}`}>
+                        {recommendationStatuses(recommendation, role, actor).internal}
                       </span>
                     </td>
                   </tr>
