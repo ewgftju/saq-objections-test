@@ -127,7 +127,7 @@ export function stage(r: Rec, actor?: string) {
   switch (revisionSource(r)) {
     case "davga": return "На доработке по замечаниям ДАВГА";
     case "reviewer": return "На доработке по замечаниям согласующего";
-    case "recall": return "На доработке после отзыва";
+    case "recall": return "На исполнении";
     default: return "На доработке по замечаниям руководителя";
   }
 }
@@ -370,6 +370,23 @@ function check(
   if (!ok) throw Error(msg);
 }
 
+export function notifyDavgaRecommendationResponse(s: DemoState, r: Rec, external = false) {
+  const roles = external ? (["director"] as const) : (["work", "director"] as const);
+  for (const role of roles) {
+    s.notifications.push({
+      id: `${r.id}-response-${r.responseVersion || 0}-${role}`,
+      caseId: r.caseId,
+      recommendationId: r.id,
+      recipient: ROLES[role],
+      recipientRole: role,
+      kind: "recommendation-response",
+      date: s.date,
+      read: false,
+      text: `${external ? "Зафиксирован" : "Поступил"} ответ на рекомендацию по обращению № ${r.caseReference}.`,
+    });
+  }
+}
+
 function deliver(s: DemoState, r: Rec, c: ObjectionCase, actor: string) {
   const f = r.routing!,
     draft = f.draft!;
@@ -429,18 +446,7 @@ function deliver(s: DemoState, r: Rec, c: ObjectionCase, actor: string) {
     title: "Направлен ответ на рекомендацию",
     text: draft.result,
   });
-  s.notifications.push({
-    id: activityId + "-work",
-    caseId: c.id,
-    recommendationId: r.id,
-    recipient: ROLES.work,
-    recipientRole: "work",
-    kind: "recommendation-response",
-    date: s.date,
-    read: false,
-    text:
-      "Поступил ответ на рекомендацию по обращению № " + r.caseReference + ".",
-  });
+  notifyDavgaRecommendationResponse(s, r);
   f.signedBy = actor;
   record(
     s,

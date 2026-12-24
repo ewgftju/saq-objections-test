@@ -152,10 +152,10 @@ export default function RecommendationDetailsPage({
         recommendation.status,
       )) ||
     ((role === "director" || isDemo) &&
-      recommendation.status === "acceptance_director_approval");
+      ["acceptance_director_approval", "acceptance_signature"].includes(recommendation.status));
   const canSign =
     (role === "director" || isDemo) &&
-    ["signature", "acceptance_signature", "return_signature"].includes(
+    ["signature", "return_signature"].includes(
       recommendation.status,
     );
 
@@ -199,7 +199,7 @@ export default function RecommendationDetailsPage({
         actor: ROLES.director,
         type: "executed",
         title: "Итог: рекомендация исполнена",
-        text: "Исполнение принято и подписано.",
+        text: "Исполнение принято.",
       });
     return fallback;
   }, [recommendation]);
@@ -525,13 +525,6 @@ export default function RecommendationDetailsPage({
                       </time>
                     </div>
                     {event.internal && event.text && <p>{event.text}</p>}
-                    {event.type === "return" && event.text &&
-                      (event.letter?.number || recommendation.channel === "external" || (!recommendation.activity?.length && recommendation.returnedAt)) && (
-                        <div className="rec-result">
-                          <span>Причина возврата</span>
-                          <p>{event.text}</p>
-                        </div>
-                      )}
                     {event.executionResult && (
                       <div className="rec-result">
                         <span>Результат исполнения</span>

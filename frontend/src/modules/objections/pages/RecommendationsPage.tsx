@@ -52,12 +52,11 @@ export default function RecommendationsPage({
     "На подписании",
     "Направлена",
     "Направлена через другую систему",
-    "На исполнении",
     "Ответ получен",
     "На доработке",
-    "Возврат на согласовании",
-    "Возврат на подписании",
+    ...(!isWork ? ["Возврат на согласовании", "Возврат на подписании"] : []),
     "Принятие на согласовании",
+    "Исполнена",
   ];
   const kvgaStatuses = [
     "Распределение",
@@ -69,10 +68,11 @@ export default function RecommendationsPage({
     "На доработке по замечаниям ДАВГА",
     "На доработке по замечаниям руководителя",
     "На доработке по замечаниям согласующего",
-    "На доработке после отзыва",
     "На согласовании",
     "На подписании",
     "Ответ направлен",
+    "Отклонено вами",
+    "Исполнена",
   ];
   const executors = [...new Set(visibleRecommendations.map(item => item.letter?.executor || item.executor).filter((name): name is string => Boolean(name)))].sort((a,b) => a.localeCompare(b,"ru"));
   const statuses = isDavga(role)

@@ -26,6 +26,7 @@ function example(role: "kvga" | "dvga" = "kvga") {
     sync,
     flow: () => r().routing!,
     count: () => s.notifications.length,
+    notifications: () => s.notifications,
     notified: () =>
       s.notifications
         .filter((n) => n.recommendationId === r().id && !n.authorityInfo)
@@ -58,14 +59,19 @@ const draft = {
   result: "Другое",
 };
 
-test("Рабочий орган видит единый статус исполнения для всех получателей SAQ", () => {
+test("Рабочий орган видит статус направления для всех получателей SAQ", () => {
   const { r } = example("dvga");
   for (const recipientRole of ["dvga", "kvga", "subject", "higher"] as const) {
     const recommendation = { ...r(), status: "sent" as const, channel: "saq" as const, recipientRole };
-    assert.equal(recommendationStatusLabel(recommendation, "work"), "На исполнении");
-    assert.equal(recommendationStatusLabel(recommendation, "demo-superuser"), "На исполнении");
+    assert.equal(recommendationStatusLabel(recommendation, "work"), "Направлена");
+    assert.equal(recommendationStatusLabel(recommendation, "demo-superuser"), "Направлена");
     assert.equal(recommendationStatusLabel({ ...recommendation, channel: "external" }, "work"), "Направлена через другую систему");
   }
+});
+test("Возврат в рабочем органе имеет общие статусы согласования и подписания", () => {
+  const { r } = example("dvga");
+  assert.equal(recommendationStatusLabel({ ...r(), status: "return_approval" }, "work"), "На согласовании");
+  assert.equal(recommendationStatusLabel({ ...r(), status: "return_signature" }, "work"), "На подписании");
 });
 
 test("Все руководители отклонили — повторное распределение у всех заместителей", () => {
@@ -171,19 +177,23 @@ test("В ДВГА руководитель выбирает себя или сп
   assert.throws(() => act("dvga-0", { kind: "recall", reason: "Исправление" }));
 });
 test("Статусы различают возврат ДАВГА и руководителя, а рабочий орган не видит внутренний возврат", () => {
-  const { act, flow, r, sync } = example("dvga");
+  const { act, flow, r, sync, notifications } = example("dvga");
   const reply = { ...draft, approvers: [], signer: "dvga" };
   act("dvga", { kind: "appoint", to: "dvga-0" });
-  assert.equal(recommendationStatusLabel(r(), "work"), "На исполнении");
+  assert.equal(recommendationStatusLabel(r(), "work"), "Направлена");
   act("dvga-0", { kind: "submit", draft: reply });
   act("dvga", { kind: "return", reason: "Уточнить материалы" });
   assert.equal(stage(r()), "На доработке по замечаниям руководителя");
-  assert.equal(recommendationStatusLabel(r(), "work"), "На исполнении");
+  assert.equal(recommendationStatusLabel(r(), "work"), "Направлена");
   assert.ok(flow().events.some(e => e.action === "return" && e.text.includes("Уточнить материалы")));
   assert.ok(recommendationHistory(r(), "dvga", r().activity || [], []).some(e => e.text.includes("Уточнить материалы")));
   assert.ok(!recommendationHistory(r(), "work", r().activity || [], []).some(e => e.text.includes("Уточнить материалы")));
   act("dvga-0", { kind: "submit", draft: reply });
   act("dvga", { kind: "sign" });
+  for (const role of ["work", "director"]) {
+    const notice = notifications().find(n => n.recommendationId === r().id && n.kind === "recommendation-response" && n.recipientRole === role);
+    assert.ok(notice, `Нет уведомления для ${role}`);
+  }
   r().status = "returned";
   r().returnReason = "Дополнить ответ";
   sync();
@@ -196,7 +206,7 @@ test("Статусы различают возврат ДАВГА и руков�
   delete flow().revisionSource;
   assert.equal(stage(r()), "На доработке по замечаниям руководителя");
 });
-test("Замечания согласующего и отзыв исполнителя имеют отдельные статусы", () => {
+test("После отзыва ответ снова находится на исполнении", () => {
   const { act, r } = example("dvga");
   const reply = { ...draft, approvers: ["dvga-1"], signer: "dvga" };
   act("dvga", { kind: "appoint", to: "dvga-0" });
@@ -205,7 +215,7 @@ test("Замечания согласующего и отзыв исполнит
   assert.equal(stage(r()), "На доработке по замечаниям согласующего");
   act("dvga-0", { kind: "submit", draft: reply });
   act("dvga-0", { kind: "recall", reason: "Поправить" });
-  assert.equal(stage(r()), "На доработке после отзыва");
+  assert.equal(stage(r()), "На исполнении");
 });
 for (const kind of ["recommendation", "execution"] as const) {
   test(

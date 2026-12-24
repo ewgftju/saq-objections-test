@@ -1,6 +1,6 @@
 import { LetterPreview } from "./components/RecommendationPrint";
 import { assignOutgoingNumber, registerReturn, returnLetter } from "./services/recommendationLetters";
-import { canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible } from "./services/recommendationRoute";
+import { canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible, notifyDavgaRecommendationResponse } from "./services/recommendationRoute";
 import { staffLabel } from "./services/authorityDirectory";
 import { visibleForRole, recommendationRecipientRole } from "./recommendationPresentation";
 import AuthorityAssignments from "./pages/AuthorityAssignments";
@@ -1563,16 +1563,7 @@ export default function ObjectionsModule() {
       title: "Направлен ответ на рекомендацию",
       text: executionResult,
     });
-    next.notifications.push({
-      id: `recommendation-response-${caseItem.id}-${next.notifications.length + 1}`,
-      caseId: caseItem.id,
-      recipient: ROLES.work,
-      recipientRole: "work",
-      date: next.date,
-      read: false,
-      kind: "recommendation-response",
-      text: `Поступил ответ на рекомендацию по обращению №${caseItem.appealNumber || caseItem.id}.`,
-    });
+    notifyDavgaRecommendationResponse(next, recommendation);
     model.commit(
       next,
       attached.length
@@ -1670,6 +1661,7 @@ export default function ObjectionsModule() {
       title: "Ответ на рекомендацию зафиксирован через другую систему",
       text: `Входящий № ${recommendation.responseRegistrationNumber}. ${executionResult}`,
     });
+    notifyDavgaRecommendationResponse(next, recommendation, true);
     model.commit(
       next,
       attached.length
@@ -1907,28 +1899,72 @@ export default function ObjectionsModule() {
     model.commit(next, "Возврат исполнения направлен на согласование");
   }
 
+  function completeRecommendationAcceptance(next: DemoState, recommendation: CaseRecommendation, caseItem: ObjectionCase) {
+    const recipientRole = recommendationRecipientRole(recommendation);
+    recommendation.status = "executed";
+    recommendation.executedAt = next.date;
+    addRecommendationActivity(recommendation, {
+      date: next.date,
+      actor: ROLES[model.role],
+      type: "executed",
+      title: "Исполнение рекомендации принято",
+      text: `Исполнение подтверждено: ${recommendation.executionResult || "—"}`,
+    });
+    caseItem.history.push({
+      date: next.date,
+      actor: ROLES[model.role],
+      title: "Исполнение рекомендации принято",
+      text: `Исполнение подтверждено: ${recommendation.executionResult || "—"}`,
+    });
+    const routing=recommendation.routing;
+    if(routing){
+      for(const id of new Set([routing.executor, routing.owner, responsible(recommendation),routing.signedBy])){
+        if(id)next.notifications.push({
+          id:"rec-done-"+recommendation.id+"-"+id,caseId:caseItem.id,recommendationId:recommendation.id,
+          recipientRole,recipient:staffLabel(id),kvgaActor:id,authorityInfo:true,date:next.date,read:false,kind:"recommendation",
+          text:"ДАВГА принял исполнение рекомендации по обращению № "+recommendation.caseReference+"."
+        });
+      }
+    }else if (recipientRole)
+      next.notifications.push({
+        id: `recommendation-executed-${caseItem.id}-${next.notifications.length + 1}`,
+        caseId: caseItem.id,
+        recipient: recommendation.recipient,
+        recipientRole,
+        date: next.date,
+        read: false,
+        kind: "recommendation",
+        text: `Исполнение рекомендации по обращению №${recommendation.caseReference} принято.`,
+      });
+    model.commit(next, "Принятие исполнения согласовано");
+  }
+
   function approveRecommendation(recommendationId: string) {
     const next = structuredClone(model.state);
     const recommendation = next.recommendations.find(
       (item) => item.id === recommendationId,
     );
-    const directorApproval = recommendation?.status === "acceptance_director_approval";
+    const directorApproval = recommendation?.status === "acceptance_director_approval" || recommendation?.status === "acceptance_signature";
     if (model.role !== "demo-superuser" && model.role !== (directorApproval ? "director" : "deputy"))
       throw new Error("Согласование недоступно для вашей роли.");
+    if (directorApproval && recommendation) {
+      const caseItem = next.cases.find((item) => item.id === recommendation.caseId);
+      if (!caseItem) throw new Error("Обращение не найдено");
+      completeRecommendationAcceptance(next, recommendation, caseItem);
+      return;
+    }
     const nextStatus =
       recommendation?.status === "approval"
         ? "signature"
         : recommendation?.status === "acceptance_approval"
           ? "acceptance_director_approval"
-          : recommendation?.status === "acceptance_director_approval"
-          ? "acceptance_signature"
           : recommendation?.status === "return_approval"
             ? "return_signature"
             : undefined;
     if (!recommendation || !nextStatus)
       throw new Error("Нет рекомендации для согласования");
     const approvedTitle=nextStatus==="return_signature" ? "Возврат на доработку согласован" :
-      nextStatus==="acceptance_signature" || nextStatus==="acceptance_director_approval" ? "Принятие исполнения согласовано" : "Рекомендация согласована";
+      nextStatus==="acceptance_director_approval" ? "Принятие исполнения согласовано" : "Рекомендация согласована";
     recommendation.status = nextStatus;
     addRecommendationActivity(recommendation, {
       date: next.date,
@@ -1970,7 +2006,7 @@ export default function ObjectionsModule() {
     );
     if (
       !recommendation ||
-      !["signature", "acceptance_signature", "return_signature"].includes(
+      !["signature", "return_signature"].includes(
         recommendation.status,
       )
     )
@@ -2040,42 +2076,7 @@ export default function ObjectionsModule() {
       );
       return;
     }
-    recommendation.status = "executed";
-    recommendation.executedAt = next.date;
-    addRecommendationActivity(recommendation, {
-      date: next.date,
-      actor: ROLES[model.role],
-      type: "executed",
-      title: "Исполнение рекомендации принято",
-      text: `Исполнение подтверждено: ${recommendation.executionResult || "—"}`,
-    });
-    caseItem.history.push({
-      date: next.date,
-      actor: ROLES[model.role],
-      title: "Исполнение рекомендации принято",
-      text: `Исполнение подтверждено: ${recommendation.executionResult || "—"}`,
-    });
-    const routing=recommendation.routing;
-    if(routing){
-      for(const id of new Set([routing.executor, routing.owner, responsible(recommendation),routing.signedBy])){
-        if(id)next.notifications.push({
-          id:"rec-done-"+recommendation.id+"-"+id,caseId:caseItem.id,recommendationId:recommendation.id,
-          recipientRole,recipient:staffLabel(id),kvgaActor:id,authorityInfo:true,date:next.date,read:false,kind:"recommendation",
-          text:"ДАВГА принял исполнение рекомендации по обращению № "+recommendation.caseReference+"."
-        });
-      }
-    }else if (recipientRole)
-      next.notifications.push({
-        id: `recommendation-executed-${caseItem.id}-${next.notifications.length + 1}`,
-        caseId: caseItem.id,
-        recipient: recommendation.recipient,
-        recipientRole,
-        date: next.date,
-        read: false,
-        kind: "recommendation",
-        text: `Исполнение рекомендации по обращению №${recommendation.caseReference} принято и подписано.`,
-      });
-    model.commit(next, "Принятие исполнения подписано");
+
   }
 
   async function saveRecommendationDraft(caseId: string, form: FormData) {
