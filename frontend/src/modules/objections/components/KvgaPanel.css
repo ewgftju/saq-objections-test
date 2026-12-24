@@ -497,6 +497,13 @@
   border: 1px solid var(--line-soft);
   border-radius: 8px;
 }
+.rec-doc-heading { padding-top: 12px; color: #667b89; font-size: 12px; font-weight: 600; }
+.rec-doc-group .rec-document-link + .rec-document-link { border-top: 1px solid var(--line-soft); }
+.rec-document-icon svg { width: 19px; height: 19px; }
+.rec-document-info strong { overflow-wrap: anywhere; }
+.rec-attachment-download { flex: 0 0 auto; color: var(--blue); font-size: 14px; font-weight: 500; text-decoration: none; }
+.rec-attachment-download:hover { text-decoration: underline; }
+@media (max-width: 650px) { .rec-attachment-download { margin-left: 48px; } }
 .rec-doc-row {
   display:grid;
   grid-template-columns:minmax(200px, 32%) 1fr;
