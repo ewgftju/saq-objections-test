@@ -599,3 +599,13 @@
 .rec-external-text summary { cursor: pointer; }
 .rec-external-text p { margin: 8px 0 0; color: #263a4a; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 @media (max-width: 650px) { .rec-event-due { display: block; margin: 5px 0 0; } }
+.rec-result { margin-top: 14px; padding: 11px 14px; border-left: 3px solid #b6d8e8; background: #f6fafc; border-radius: 0 6px 6px 0; }
+.rec-result > span { display: block; color: #667b89; font-size: 12px; margin-bottom: 4px; }
+.rec-result p { margin: 0; color: #263a4a; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.rec-document-link { display: flex; align-items: center; gap: 12px; padding: 12px 0; min-width: 0; }
+.rec-document-icon { display: grid; flex: 0 0 36px; height: 36px; place-items: center; background: #e4f1f7; color: #0873a2; border-radius: 7px; font-size: 20px; }
+.rec-document-info { display: grid; flex: 1 1 auto; min-width: 0; gap: 3px; }
+.rec-document-info strong { font-size: 14px; color: #263a4a; }
+.rec-document-info span { font-size: 13px; color: #667b89; overflow-wrap: anywhere; }
+.rec-document-link .button { flex: 0 0 auto; }
+@media (max-width: 650px) { .rec-document-link { flex-wrap: wrap; } .rec-document-link .button { margin-left: 48px; } }

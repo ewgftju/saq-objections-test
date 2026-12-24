@@ -440,6 +440,12 @@ export default function RecommendationDetailsPage({
                     label="Печатная форма"
                   />
                 )}
+                {!event.letter && event.text && (
+                  <details className="rec-external-text">
+                    <summary>Посмотреть текст</summary>
+                    <p>{event.text}</p>
+                  </details>
+                )}
                 {event.files?.map((file, i) => (
                   <a
                     key={i}
@@ -491,46 +497,34 @@ export default function RecommendationDetailsPage({
                         {formatDate(event.date)} {event.time}
                       </time>
                     </div>
-                    {event.text &&
-                      !event.letter &&
-                      (event.internal ||
-                        ![
-                          "created",
-                          "signed",
-                          "response",
-                          "return",
-                          "returnDraft",
-                        ].includes(event.type)) && <p>{event.text}</p>}
-                    {event.text &&
-                      !event.letter &&
-                      !event.internal &&
-                      [
-                        "created",
-                        "signed",
-                        "response",
-                        "return",
-                        "returnDraft",
-                      ].includes(event.type) && (
-                        <details className="rec-external-text">
-                          <summary>Содержание документа</summary>
-                          <p>{event.text}</p>
-                        </details>
-                      )}
+                    {event.internal && event.text && <p>{event.text}</p>}
+                    {event.executionResult && (
+                      <div className="rec-result">
+                        <span>Результат исполнения</span>
+                        <p>{event.executionResult}</p>
+                      </div>
+                    )}
                     {(event.letter || files.length > 0) && (
                       <div className="rec-doc-group">
                         {event.letter && (
-                          <div className="rec-doc-row">
-                            <span>
-                              {event.letter.number
-                                ? "№ " +
-                                  event.letter.number +
-                                  " от " +
-                                  formatDate(event.letter.date || event.date)
-                                : "Проект документа"}
+                          <div className="rec-document-link">
+                            <span
+                              className="rec-document-icon"
+                              aria-hidden="true"
+                            >
+                              ▤
                             </span>
+                            <div className="rec-document-info">
+                              <strong>{printLabel}</strong>
+                              <span>
+                                {event.letter.number
+                                  ? `№ ${event.letter.number} от ${formatDate(event.letter.date || event.date)}`
+                                  : "Проект документа"}
+                              </span>
+                            </div>
                             <RecommendationPrint
                               letter={event.letter}
-                              label={printLabel}
+                              label="Просмотреть"
                             />
                           </div>
                         )}
@@ -547,12 +541,6 @@ export default function RecommendationDetailsPage({
                             </a>
                           </div>
                         ))}
-                      </div>
-                    )}
-                    {event.executionResult && (
-                      <div className="recommendation-event-fact">
-                        <span>Результат исполнения</span>
-                        <strong>{event.executionResult}</strong>
                       </div>
                     )}
                   </div>
