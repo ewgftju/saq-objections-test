@@ -37,6 +37,7 @@ import {
 } from "../services/recommendationRoute";
 import { RecommendationPanel } from "../components/RecommendationPanel";
 import { recommendationStatuses } from "../services/recommendationStatuses";
+import { registeredRecommendationDocumentNumber } from "../services/registeredRecommendationDocuments";
 import { revisionDraft } from "../services/recommendationDavgaRevision";
 
 export default function RecommendationDetailsPage({
@@ -240,13 +241,10 @@ export default function RecommendationDetailsPage({
     : undefined;
   const recipientTitle = managed === "dvga" ? "ДВГА" : "КВГА";
   const statuses = recommendationStatuses(recommendation, role, actor);
-  const docEvents = timeline.filter(
-    (event) =>
-      event.letter ||
-      event.files?.length ||
-      (recommendation.channel === "external" &&
-        ["created", "response", "return"].includes(event.type)),
-  );
+  const docEvents = timeline.flatMap(event => {
+    const number = registeredRecommendationDocumentNumber(recommendation, event);
+    return number ? [{ event, number }] : [];
+  });
   return (
     <>
       <PageHeading
@@ -451,25 +449,13 @@ export default function RecommendationDetailsPage({
         </div>
         {detailsTab === "documents" && (
           <div className="rec-documents-list">
-            {docEvents.length === 0 && <Notice>Документов пока нет.</Notice>}
-            {docEvents.map((event) => (
+            {docEvents.length === 0 && <Notice>Зарегистрированных документов пока нет.</Notice>}
+            {docEvents.map(({ event, number }) => (
               <div className="rec-document-card" key={event.id}>
                 <div>
                   <strong>{event.title}</strong>
                   <span>
-                    {formatDate(event.letter?.date || event.date)} ·{" "}
-                    {event.letter?.number
-                      ? `№ ${event.letter.number}`
-                      : recommendation.channel === "external" &&
-                          event.type === "created" &&
-                          recommendation.registrationNumber
-                        ? `№ ${recommendation.registrationNumber}`
-                        : recommendation.channel === "external" &&
-                            /^(?:Входящий|Исходящий) № (.+?)\.(?:\s|$)/.test(
-                              event.text,
-                            )
-                          ? `№ ${event.text.match(/^(?:Входящий|Исходящий) № (.+?)\.(?:\s|$)/)?.[1]}`
-                          : "Номер не указан"}
+                    {formatDate(event.letter?.date || event.date)} · № {number}
                   </span>
                 </div>
                 {!event.letter && event.text && (
@@ -486,9 +472,9 @@ export default function RecommendationDetailsPage({
                         <span className="rec-document-icon" aria-hidden="true">▤</span>
                         <div className="rec-document-info">
                           <strong>{event.letter.kind === "execution" ? "Печатная форма ответа" : event.letter.isReturn ? "Печатная форма возврата" : "Печатная форма рекомендации"}</strong>
-                          <span>{event.letter.number ? `№ ${event.letter.number} от ${formatDate(event.letter.date || event.date)}` : "Проект документа"}</span>
+                          <span>№ {number} от {formatDate(event.letter.date || event.date)}</span>
                         </div>
-                        <RecommendationPrint letter={event.letter} label="Открыть печатную форму" />
+                        <RecommendationPrint letter={{ ...event.letter, number, date: event.letter.date || event.date }} label="Открыть печатную форму" />
                       </div>
                     )}
                     {event.files?.map((file, i) => (
