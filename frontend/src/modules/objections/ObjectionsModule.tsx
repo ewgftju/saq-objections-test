@@ -1,7 +1,7 @@
 import { LetterPreview } from "./components/RecommendationPrint";
 import { assignOutgoingNumber, registerReturn, returnLetter } from "./services/recommendationLetters";
-import { caseCurator, canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible } from "./services/recommendationRoute";
-import { deputies, staffLabel } from "./services/authorityDirectory";
+import { canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible } from "./services/recommendationRoute";
+import { staffLabel } from "./services/authorityDirectory";
 import { visibleForRole, recommendationRecipientRole } from "./recommendationPresentation";
 import AuthorityAssignments from "./pages/AuthorityAssignments";
 import { draftAttachments } from "./components/KvgaReview";
@@ -1980,7 +1980,7 @@ export default function ObjectionsModule() {
 
   }
 
-  function signRecommendation(recommendationId: string, selectedDeputy?:string) {
+  function signRecommendation(recommendationId: string) {
     if (!["demo-superuser", "director"].includes(model.role))
       throw new Error("Подписать рекомендацию может только директор ДАВГА");
     const next = structuredClone(model.state);
@@ -2002,13 +2002,6 @@ export default function ObjectionsModule() {
     const routed=routedRole(recommendation);
 
     if (recommendation.status === "signature") {
-      if(routed==="kvga"){
-        recommendation.curatorId=caseCurator(caseItem)||selectedDeputy;
-        if(!recommendation.curatorId||!deputies.includes(recommendation.curatorId)) {
-          model.setToast("Выберите курирующего заместителя председателя КВГА.");
-          return;
-        }
-      }
       recommendation.status = "sent";
       recommendation.sentAt = next.date;
       assignOutgoingNumber(caseItem,recommendation,next.date,next.recommendations.filter(r=>r.caseId===recommendation.caseId).indexOf(recommendation)+1);
@@ -2537,6 +2530,7 @@ export default function ObjectionsModule() {
       )}
       {model.route.page === "recommendations" && (
         <RecommendationsPage
+          actor={authority ? actor : undefined}
           onDemo={authority ? ()=>{
             const next=addRecommendationExample(model.state,authority);
             model.commit(next,"Деморекомендация направлена на исполнение");
@@ -2559,13 +2553,6 @@ export default function ObjectionsModule() {
             <RecommendationDetailsPage
               key={JSON.stringify([recommendation.id,model.role,actor])}
               actor={authority ? actor : undefined}
-              curator={caseCurator(model.state.cases.find(item=>item.id===recommendation.caseId))}
-              onResolve={id=>{
-                if(!deputies.includes(id)||recommendation.routing||!["work","demo-superuser"].includes(model.role)) return;
-                const next=structuredClone(model.state);
-                next.recommendations.find(r=>r.id===recommendation.id)!.curatorId=id;
-                model.commit(next,"Рекомендация направлена куратору");
-              }}
               onRoute={async cmd=>{
                 if(!authority) throw Error("Выберите кабинет получателя.");
                 const next=executeRecommendation(model.state,recommendation.id,actor,cmd);

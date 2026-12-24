@@ -221,7 +221,6 @@ export interface RecommendationActivity {
 export interface CaseRecommendation {
   letter?: import("./modules/objections/services/recommendationLetters").RecommendationLetter;
   routing?: import("./modules/objections/services/recommendationRoute").RecommendationFlow;
-  curatorId?: string;
   originalDueDate?: string;
   id: string;
   text: string;

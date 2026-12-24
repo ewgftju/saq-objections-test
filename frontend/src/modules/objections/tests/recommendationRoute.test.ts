@@ -1,3 +1,4 @@
+import { deputies } from "../services/authorityDirectory";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -22,6 +23,10 @@ function example(role: "kvga" | "dvga" = "kvga") {
     sync,
     flow: () => r().routing!,
     count: () => s.notifications.length,
+    notified: () =>
+      s.notifications
+        .filter((n) => n.recommendationId === r().id && !n.authorityInfo)
+        .map((n) => n.kvgaActor),
     setDate(date: string) {
       s.date = date;
       sync();
@@ -50,10 +55,11 @@ const draft = {
   result: "Другое",
 };
 
-test("Все руководители отклонили — повторное распределение у того же куратора", () => {
-  const { act, r, flow, tasks, count, sync } = example();
-  assert.equal(tasks("d2").length, 1);
-  assert.equal(tasks("d1").length, 0);
+test("Все руководители отклонили — повторное распределение у всех заместителей", () => {
+  const { act, r, flow, tasks, count, sync, notified } = example();
+  assert.deepEqual(notified().sort(), [...deputies].sort());
+  assert.equal(flow().direct, undefined);
+  for (const id of deputies) assert.equal(tasks(id).length, 1);
   const original = r().dueDate;
   const before = count();
   sync();
@@ -68,8 +74,7 @@ test("Все руководители отклонили — повторное 
   assert.equal(flow().redistributionCount, 1);
   assert.equal(flow().events.filter((e) => e.rejectionReason).length, 2);
   assert.equal(r().dueDate, original);
-  assert.equal(tasks("d2").length, 1);
-  assert.equal(tasks("d1").length, 0);
+  for (const id of deputies) assert.equal(tasks(id).length, 1);
 });
 function assigned() {
   const app = example();
@@ -225,11 +230,11 @@ test("Просрочка распределения КВГА — только д
   act("coordination", { kind: "reject", reason: "По компетенции" });
   setDate("2026-10-01");
   sync();
-  assert.deepEqual(overdue(), ["d2", "desk"]);
+  assert.deepEqual(overdue(), [...deputies, "desk"].sort());
   act("desk", { kind: "accept" });
   act("desk", { kind: "appoint", to: "desk" });
   act("desk", { kind: "transfer", to: "audit", reason: "По компетенции" });
-  assert.deepEqual(overdue(), ["audit", "d2", "desk"]);
+  assert.deepEqual(overdue(), ["audit", ...deputies, "desk"].sort());
 });
 test("Уведомления при согласовании, подписании и повторном сроке доработки", () => {
   const { act, setDate, overdue, r, sync } = assigned();
@@ -264,4 +269,58 @@ test("После направления ответа в ДАВГА просро�
   act("d1", { kind: "sign" });
   setDate("2026-10-01");
   assert.deepEqual(overdue(), []);
+});
+
+test("КВГА — независимое распределение и единое принятие по разным заместителям", () => {
+  const { act, r, flow, tasks } = example();
+  act("d1", { kind: "assign", targets: ["audit"] });
+  act("d2", { kind: "assign", targets });
+  act("d2", { kind: "assign", targets: ["desk"] });
+  assert.equal(tasks("coordination").length, 0);
+  assert.equal(tasks("audit").length, 1);
+  assert.equal(tasks("desk").length, 1);
+  assert.equal(tasks("d2").length, 0);
+  act("audit", { kind: "accept" });
+  assert.equal(flow().owner, "audit");
+  for (const id of [...deputies, "desk", "coordination"])
+    assert.equal(tasks(id).length, 0);
+  assert.equal(canSeeRecommendation(r(), "d2"), false);
+  assert.equal(canSeeRecommendation(r(), "d1"), true);
+  assert.throws(() => act("desk", { kind: "accept" }));
+  assert.throws(() => act("d2", { kind: "assign", targets }));
+  assert.equal(tasks("audit").length, 1);
+});
+test("КВГА — отклонение, отзыв и запрет отказа последнего заместителя", () => {
+  const { act, r, tasks } = example();
+  act("d2", { kind: "assign", targets });
+  assert.throws(() => act("d2", { kind: "reject", reason: " " }));
+  for (const id of deputies.filter((id) => id !== "d1"))
+    act(id, { kind: "reject", reason: "Вне компетенции" });
+  assert.equal(tasks("desk").length, 0);
+  assert.equal(tasks("d2").length, 0);
+  assert.equal(canSeeRecommendation(r(), "d2"), true);
+  assert.throws(
+    () => act("d1", { kind: "reject", reason: "Отказ" }),
+    /недоступно/,
+  );
+  assert.throws(() => act("d2", { kind: "assign", targets }));
+  act("d2", { kind: "restore" });
+  assert.equal(tasks("d2").length, 1);
+  act("d2", { kind: "reject", reason: "Отказ" });
+  act("d1", { kind: "assign", targets: ["audit"] });
+  act("audit", { kind: "accept" });
+  assert.throws(() => act("d2", { kind: "restore" }));
+});
+test("КВГА — отказ одного управления не снимает поручения другого заместителя", () => {
+  const { act, flow, tasks } = example();
+  act("d1", { kind: "assign", targets: ["audit"] });
+  act("d2", { kind: "assign", targets: ["desk"] });
+  act("d5", { kind: "reject", reason: "Вне компетенции" });
+  act("desk", { kind: "reject", reason: "Вне компетенции" });
+  assert.equal(flow().redistributionCount || 0, 0);
+  assert.equal(tasks("audit").length, 1);
+  assert.equal(tasks("d2").length, 0);
+  act("audit", { kind: "reject", reason: "Отказ" });
+  assert.equal(flow().redistributionCount, 1);
+  for (const id of deputies) assert.equal(tasks(id).length, 1);
 });

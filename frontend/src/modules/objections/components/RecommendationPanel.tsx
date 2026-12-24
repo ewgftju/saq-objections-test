@@ -1,3 +1,4 @@
+import { isLastReviewer } from "../services/kvga";
 import { executionLetter } from "../services/recommendationLetters";
 import { LetterPreview } from "./RecommendationPrint";
 import { EXECUTION_RESULT_OPTIONS } from "../recommendationPresentation";
@@ -14,6 +15,8 @@ import {
 } from "../services/authorityDirectory";
 import {
   activeExecution,
+  assignedHead,
+  lastDeputyNotice,
   responsible,
   reviewer,
   routedRole,
@@ -33,6 +36,7 @@ const titles: Record<Kind, string> = {
   assign: "Отписать в управление",
   accept: "Принять в работу",
   reject: "Отклонить",
+  restore: "Отозвать отклонение",
   appoint: "Назначить исполнителя",
   change: "Изменить исполнителя",
   transfer: "Перенаправить в другое управление",
@@ -58,6 +62,8 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(f.revision);
   const live = activeExecution(r);
+  const deputy = f.deputies.includes(actor);
+  const lastDeputy = deputy && isLastReviewer(f, actor);
   const selected = f.assignments[actor] || [];
   const mine = f.owner === actor;
   const incoming = f.transfer?.unit === actor;
@@ -71,9 +77,10 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
       if (task === actor) options.push(reviewAction, "return");
       if (assigned) options.push("recall");
     } else if (!f.owner) {
-      if (actor === f.direct) options.push("assign");
-      else if (f.direct && f.assignments[f.direct]?.includes(actor))
-        options.push("accept", "reject");
+      if (deputy) {
+        if (f.declined[actor]) options.push("restore");
+        else options.push("assign", "reject");
+      } else if (assignedHead(f, actor)) options.push("accept", "reject");
     } else if (incoming) options.push("accept", "declineTransfer");
     else {
       if (assigned) options.push("submit");
@@ -174,11 +181,15 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
         <Button
           key={k}
           primary={i === 0 && k !== "recall" && k !== "cancel"}
+          disabled={k === "reject" && lastDeputy}
           onClick={() => open(k)}
         >
           {labels[k]}
         </Button>
       ))}
+      {lastDeputy && options.includes("reject") && (
+        <small>{lastDeputyNotice}</small>
+      )}
       {kind === "submit" && options.includes("submit") && (
         <ExecutionForm item={r} act={act} actor={actor} close={close} />
       )}
@@ -322,6 +333,14 @@ export function RecommendationPanel({ item: r, actor, act }: Props) {
                   </Notice>
                 )}
               </>
+            )}
+            {kind === "restore" && (
+              <p>Рекомендация снова поступит вам на распределение.</p>
+            )}
+            {kind === "reject" && deputy && selected.length > 0 && (
+              <Notice tone="amber">
+                Поручения выбранных вами руководителей управлений будут сняты.
+              </Notice>
             )}
             {reasonRequired && (
               <label>

@@ -30,7 +30,7 @@ import {
 } from "../recommendationPresentation";
 
 import { EXECUTION_RESULT_OPTIONS } from "../recommendationPresentation";
-import { deputies, person, unitById } from "../services/authorityDirectory";
+import { person, unitById } from "../services/authorityDirectory";
 import {
   routedRole,
   responsible,
@@ -55,8 +55,6 @@ export default function RecommendationDetailsPage({
   caseItem,
   actor,
   onRoute,
-  curator,
-  onResolve,
 }: {
   recommendation: CaseRecommendation;
   caseItem?: import("../../../types").ObjectionCase;
@@ -94,11 +92,9 @@ export default function RecommendationDetailsPage({
     files: File[],
   ) => void | Promise<void>;
   onApprove: (id: string) => void;
-  onSign: (id: string, curator?: string) => void;
+  onSign: (id: string) => void;
   actor?: string;
   onRoute?: (cmd: RouteAction) => Promise<void>;
-  curator?: string;
-  onResolve?: (actor: string) => void;
 }) {
   const [responseOpen, setResponseOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -134,17 +130,8 @@ export default function RecommendationDetailsPage({
             : undefined,
         }
       : undefined);
-  const [picked, setPicked] = useState("");
   const managed = routedRole(recommendation);
   const routing = recommendation.routing;
-  const selected = curator || picked;
-  const chooseDeputy =
-    managed === "kvga" &&
-    !curator &&
-    !routing &&
-    ((recommendation.status === "signature" &&
-      (role === "director" || isDemo)) ||
-      (isWork && ["sent", "returned"].includes(recommendation.status)));
   const internal = !!(actor && managed === role && routing && onRoute);
   const canRespond =
     !managed &&
@@ -238,7 +225,7 @@ export default function RecommendationDetailsPage({
           <span
             className={`badge ${recommendationStatusTone(recommendation.status)}`}
           >
-            {(internal && stage(recommendation)) ||
+            {(internal && stage(recommendation, actor)) ||
               recommendationStatusLabel(recommendation, role)}
           </span>
           {showPerson && (
@@ -255,7 +242,7 @@ export default function RecommendationDetailsPage({
               )}
             </div>
           )}
-          {internal && (
+          {internal && routing?.owner && (
             <div className="rec-identities">
               {responsible(recommendation) && (
                 <div>
@@ -287,34 +274,11 @@ export default function RecommendationDetailsPage({
               )}
             </div>
           )}
-          {managed === "kvga" && curator && !routing && (
-            <p>Курирующий заместитель председателя — {person(curator)}</p>
-          )}
-          {chooseDeputy && (
-            <label className="field">
-              <span>Курирующий заместитель председателя КВГА</span>
-              <select
-                value={picked}
-                onChange={(e) => setPicked(e.target.value)}
-              >
-                <option value="">Выберите заместителя</option>
-                {deputies.map((id) => (
-                  <option key={id} value={id}>
-                    {person(id)}
-                  </option>
-                ))}
-              </select>
-              <small>
-                По материалам обращения не удалось однозначно определить
-                куратора.
-              </small>
-            </label>
-          )}
         </div>
         <div className="recommendation-current-action">
           <span>Текущее действие</span>
           <div className="rec-next-action">
-            {currentAction(recommendation, role)}
+            {currentAction(recommendation, role, actor)}
           </div>
           {internal ? (
             <RecommendationPanel
@@ -322,14 +286,6 @@ export default function RecommendationDetailsPage({
               actor={actor!}
               act={onRoute!}
             />
-          ) : chooseDeputy && !canSign ? (
-            <Button
-              primary
-              disabled={!picked}
-              onClick={() => onResolve?.(picked)}
-            >
-              Направить куратору
-            </Button>
           ) : canReview ? (
             <div className="recommendation-action-buttons">
               <Button
@@ -359,11 +315,7 @@ export default function RecommendationDetailsPage({
               Согласовать
             </Button>
           ) : canSign ? (
-            <Button
-              primary
-              disabled={!!chooseDeputy && !selected}
-              onClick={() => onSign(recommendation.id, selected)}
-            >
+            <Button primary onClick={() => onSign(recommendation.id)}>
               Подписать
             </Button>
           ) : null}

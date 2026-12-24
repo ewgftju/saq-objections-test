@@ -14,9 +14,11 @@ export default function RecommendationsPage({
   role,
   onOpenRecommendation,
   onDemo,
+  actor,
 }: {
   recommendations: CaseRecommendation[];
   onDemo?: () => void;
+  actor?: string;
   role: Role;
   onOpenRecommendation: (recommendationId: string) => void;
 }) {
@@ -114,7 +116,7 @@ export default function RecommendationsPage({
                         className={`badge ${recommendationStatusTone(recommendation.status)}`}
                       >
                         {((role === "kvga" || role === "dvga") &&
-                          stage(recommendation)) ||
+                          stage(recommendation, actor)) ||
                           recommendationStatusLabel(recommendation, role)}
                       </span>
                     </td>

@@ -22,7 +22,7 @@ export function executorName(r: Rec) {
           ?.executor;
 }
 
-export function currentAction(r: Rec, role: Role) {
+export function currentAction(r: Rec, role: Role, actor?: string) {
   const f = r.routing,
     davga = isDavga(role);
   if (r.status === "executed") return "Исполнение рекомендации принято.";
@@ -51,7 +51,7 @@ export function currentAction(r: Rec, role: Role) {
       : "подготовить и направить ответ";
   if (!f) {
     if (routedRole(r) === "kvga" && davga)
-      return "Исполнитель ДАВГА должен выбрать курирующего заместителя председателя КВГА.";
+      return "Рекомендация ожидает распределения в КВГА.";
     return r.recipient + " — " + prepare + ".";
   }
   if (davga) {
@@ -60,15 +60,23 @@ export function currentAction(r: Rec, role: Role) {
       ? executorName(r) + " — " + prepare + " в ДАВГА."
       : agency + " должен назначить исполнителя.";
   }
-  if (!f.owner && f.direct) {
-    const heads = f.assignments[f.direct] || [];
-    return heads.length
-      ? heads.map(person).join(", ") +
+  if (!f.owner) {
+    if (actor && f.deputies.includes(actor)) {
+      if (f.declined[actor])
+        return "Вы отклонили рекомендацию. До принятия в работу отклонение можно отозвать.";
+      const assigned = f.assignments[actor];
+      if (assigned?.length)
+        return (
+          assigned.map(person).join(", ") +
           " — принять рекомендацию в работу или отклонить её."
-      : person(f.direct) +
-          " — " +
-          (f.redistributionCount ? "повторно " : "") +
-          "распределить рекомендацию между управлениями.";
+        );
+      if (assigned)
+        return "Выбранные вами управления отклонили рекомендацию. Другие управления продолжают рассмотрение.";
+      return f.redistributionCount
+        ? "Повторно распределите рекомендацию между курируемыми управлениями. Причины отклонения указаны в хронологии."
+        : "Направьте рекомендацию одному или нескольким руководителям курируемых управлений.";
+    }
+    return "Примите рекомендацию в работу или отклоните её с указанием причины.";
   }
   if (f.transfer)
     return (
