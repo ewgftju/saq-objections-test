@@ -58,6 +58,16 @@ const draft = {
   result: "Другое",
 };
 
+test("Рабочий орган видит единый статус исполнения для всех получателей SAQ", () => {
+  const { r } = example("dvga");
+  for (const recipientRole of ["dvga", "kvga", "subject", "higher"] as const) {
+    const recommendation = { ...r(), status: "sent" as const, channel: "saq" as const, recipientRole };
+    assert.equal(recommendationStatusLabel(recommendation, "work"), "На исполнении");
+    assert.equal(recommendationStatusLabel(recommendation, "demo-superuser"), "На исполнении");
+    assert.equal(recommendationStatusLabel({ ...recommendation, channel: "external" }, "work"), "Направлена через другую систему");
+  }
+});
+
 test("Все руководители отклонили — повторное распределение у всех заместителей", () => {
   const { act, r, flow, tasks, count, sync, notified } = example();
   assert.deepEqual(notified().sort(), [...deputies].sort());
