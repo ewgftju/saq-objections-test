@@ -522,17 +522,31 @@
 }
 
 /* Реестр рекомендаций */
-.recommendations-registry-table { min-width: 900px; }
+ .recommendations-registry-table { min-width: 900px; }
 .recommendations-registry-table th:nth-child(1) { width: 4%; }
-.recommendations-registry-table th:nth-child(2) { width: 14%; }
-.recommendations-registry-table th:nth-child(3) { width: 21%; }
-.recommendations-registry-table th:nth-child(4) { width: 13%; }
-.recommendations-registry-table th:nth-child(5) { width: 11%; }
-.recommendations-registry-table th:nth-child(6) { width: 11%; }
-.recommendations-registry-table th:nth-child(7) { width: 11%; }
-.recommendations-registry-table th:nth-child(8) { width: 15%; }
-.rec-table-authority th:nth-child(1) { width: 6%; } .rec-table-authority th:nth-child(2) { width: 25%; } .rec-table-authority th:nth-child(3) { width: 22%; } .rec-table-authority th:nth-child(4) { width: 22%; } .rec-table-authority th:nth-child(5) { width: 25%; }
-.rec-table-director th:nth-child(1) { width: 4%; } .rec-table-director th:nth-child(2) { width: 12%; } .rec-table-director th:nth-child(3) { width: 15%; } .rec-table-director th:nth-child(4) { width: 10%; } .rec-table-director th:nth-child(5) { width: 16%; } .rec-table-director th:nth-child(6) { width: 10%; } .rec-table-director th:nth-child(7) { width: 10%; } .rec-table-director th:nth-child(8) { width: 10%; } .rec-table-director th:nth-child(9) { width: 13%; }
+.recommendations-registry-table th:nth-child(2) { width: 12%; }
+.recommendations-registry-table th:nth-child(3) { width: 16%; }
+.recommendations-registry-table th:nth-child(4) { width: 10%; }
+.recommendations-registry-table th:nth-child(5) { width: 9%; }
+.recommendations-registry-table th:nth-child(6) { width: 9%; }
+.recommendations-registry-table th:nth-child(7) { width: 10%; }
+.recommendations-registry-table th:nth-child(8) { width: 14%; }
+.recommendations-registry-table th:nth-child(9) { width: 16%; }
+.rec-table-authority th:nth-child(1) { width: 5%; }
+.rec-table-authority th:nth-child(2) { width: 22%; }
+.rec-table-authority th:nth-child(3), .rec-table-authority th:nth-child(4) { width: 14%; }
+.rec-table-authority th:nth-child(5) { width: 20%; }
+.rec-table-authority th:nth-child(6) { width: 25%; }
+.rec-table-director { min-width: 1050px; }
+.rec-table-director th:nth-child(1) { width: 4%; }
+.rec-table-director th:nth-child(2) { width: 11%; }
+.rec-table-director th:nth-child(3) { width: 13%; }
+.rec-table-director th:nth-child(4) { width: 9%; }
+.rec-table-director th:nth-child(5) { width: 13%; }
+.rec-table-director th:nth-child(6), .rec-table-director th:nth-child(7) { width: 8%; }
+.rec-table-director th:nth-child(8) { width: 9%; }
+.rec-table-director th:nth-child(9) { width: 12%; }
+.rec-table-director th:nth-child(10) { width: 13%; }
 .rec-detail-tabs { margin: 18px 24px 0; }
 .rec-documents-list { display: grid; gap: 10px; padding: 20px 24px 24px; }
 .rec-document-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--line-soft); border-radius: 8px; }
@@ -567,18 +581,8 @@
 .recommendation-filter-dates label { display: flex; align-items: center; gap: 8px; min-width: 0; color: #667b89; font-size: 13px; }
 .recommendation-filter-dates label span { flex: 0 0 16px; }
 .recommendation-filter-footer { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 2px; color: var(--muted); font-size: 13px; }
-.recommendation-filters--authority { grid-template-columns: minmax(180px, .7fr) repeat(2, minmax(260px, 1fr)); }
-.recommendation-filters--authority .recommendation-filter-selects { grid-column: auto; grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 1100px) {
-  .recommendation-filters--authority { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .recommendation-filters--authority .recommendation-filter-selects { grid-column: 1 / -1; }
-  .recommendation-filters--authority .recommendation-filter-selects .field { max-width: 340px; }
-}
 @media (max-width: 800px) {
   .recommendation-filters { grid-template-columns: minmax(0, 1fr); }
-  .recommendation-filters--authority { grid-template-columns: minmax(0, 1fr); }
-  .recommendation-filters--authority .recommendation-filter-selects { grid-column: auto; }
-  .recommendation-filters--authority .recommendation-filter-selects .field { max-width: none; }
   .recommendation-filter-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recommendation-filter-footer { grid-column: auto; }
 }
@@ -602,3 +606,11 @@
 .rec-document-info span { font-size: 13px; color: #667b89; overflow-wrap: anywhere; }
 .rec-document-link .button { flex: 0 0 auto; }
 @media (max-width: 650px) { .rec-document-link { flex-wrap: wrap; } .rec-document-link .button { margin-left: 48px; } }
+
+.recommendation-statuses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.recommendation-statuses > div { display: grid; align-content: start; justify-items: start; gap: 6px; min-width: 0; }
+.recommendation-statuses > div > span, .recommendation-panel-statuses small { color: var(--muted); font-size: 13px; }
+.recommendation-statuses .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.recommendation-panel-statuses { display: grid; gap: 2px; font-size: 13px; }
+.recommendation-panel-statuses small:not(:first-child) { margin-top: 5px; }
+@media (max-width: 540px) { .recommendation-statuses { grid-template-columns: minmax(0, 1fr); } }
