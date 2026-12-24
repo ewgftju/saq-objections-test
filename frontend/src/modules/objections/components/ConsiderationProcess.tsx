@@ -9,6 +9,7 @@ import type {
 } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
 import { caseStatusLabelForRole } from "../services/statusPresentation";
+import { recommendationStatuses } from "../services/recommendationStatuses";
 import { requestNumber, responseNumber, responseDate } from "../services/requestNumbering";
 import {
   additionalActions,
@@ -531,26 +532,12 @@ function DecisionProjectApprovalPanel({ c }: { c: ObjectionCase }) {
 
 function RecommendationStatusPanel({
   recommendations,
+  role,
 }: {
   recommendations: CaseRecommendation[];
+  role: Role;
 }) {
   if (!recommendations.length) return null;
-  const labels: Record<CaseRecommendation["status"], string> = {
-    draft: "Черновик",
-    approval: "На согласовании",
-    signature: "На подписании",
-    recommendation_revision: "На доработке у рабочего органа",
-    sent: "Направлена",
-    answered: "Ответ получен",
-    acceptance_approval: "Принятие на согласовании",
-    acceptance_director_approval: "Принятие на согласовании",
-    acceptance_signature: "Принятие на подписании",
-    return_approval: "Возврат на согласовании",
-    return_signature: "Возврат на подписании",
-    return_revision: "На доработке у рабочего органа",
-    executed: "Исполнена",
-    returned: "Возвращена на доработку",
-  };
   return (
     <Notice tone="amber">
       <div className="request-response-heading">
@@ -585,15 +572,9 @@ function RecommendationStatusPanel({
                 Срок исполнения: {formatDate(recommendation.revisionDueDate || recommendation.dueDate)}
               </small>
             </span>
-            <span
-              className={
-                recommendation.status === "executed"
-                  ? "response-received"
-                  : "response-pending"
-              }
-            >
-              <span className="response-status-dot" aria-hidden="true" />
-              {labels[recommendation.status]}
+            <span className="recommendation-panel-statuses">
+              <small>Статус рекомендации</small><strong>{recommendationStatuses(recommendation, role).recommendation}</strong>
+              <small>Внутренний статус</small><strong>{recommendationStatuses(recommendation, role).internal}</strong>
             </span>
           </li>
         ))}
@@ -1114,7 +1095,7 @@ export default function ConsiderationProcess({
       ) : null}
       {role !== "dvga" && role !== "kvga" && (
         <>
-          <RecommendationStatusPanel recommendations={caseRecommendations} />
+          <RecommendationStatusPanel recommendations={caseRecommendations} role={role} />
           <FinalResponseApprovalPanel c={c} />
         </>
       )}

@@ -2318,7 +2318,7 @@ export default function ObjectionsModule() {
                     meeting.completed && meeting.caseIds.includes(c.id),
                 ),
               )}
-              recommendations={authority ? visibleRecommendations : model.state.recommendations}
+              recommendations={visibleRecommendations}
               onBack={() => model.navigate({ page: "registry", registryTab: model.route.registryTab })}
               selectedRequestId={model.route.requestId}
               onTab={(tab) => model.navigate({ ...model.route, tab })}
