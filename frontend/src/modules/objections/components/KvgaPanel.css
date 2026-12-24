@@ -513,3 +513,25 @@
   .rec-doc-row {grid-template-columns: minmax(0,1fr)}
   .recommendation-event-head {flex-wrap:wrap;gap:6px}
 }
+
+/* Реестр рекомендаций */
+.recommendations-registry-table { min-width: 900px; }
+.recommendations-registry-table th:nth-child(1) { width: 4%; }
+.recommendations-registry-table th:nth-child(2) { width: 14%; }
+.recommendations-registry-table th:nth-child(3) { width: 21%; }
+.recommendations-registry-table th:nth-child(4) { width: 13%; }
+.recommendations-registry-table th:nth-child(5) { width: 11%; }
+.recommendations-registry-table th:nth-child(6) { width: 11%; }
+.recommendations-registry-table th:nth-child(7) { width: 11%; }
+.recommendations-registry-table th:nth-child(8) { width: 15%; }
+.recommendation-filters { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(250px, 1fr) minmax(250px, 1fr); align-items: start; gap: 14px 20px; padding: 18px; margin-bottom: 16px; }
+.recommendation-filter-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.recommendation-filters .field, .recommendation-filters fieldset { min-width: 0; }
+.recommendation-filters .field select, .recommendation-filter-dates input { width: 100%; min-width: 0; }
+.recommendation-filters fieldset { margin: 0; padding: 0; border: 0; }
+.recommendation-filters legend { margin-bottom: 6px; color: var(--muted); font-size: 13px; }
+.recommendation-filter-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.recommendation-filter-dates label { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
+.recommendation-filter-footer { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+@media (max-width: 1200px) { .recommendation-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .recommendation-filter-selects { grid-column: 1 / -1; } }
+@media (max-width: 650px) { .recommendation-filters { grid-template-columns: minmax(0, 1fr); } .recommendation-filter-selects { grid-column: auto; grid-template-columns: minmax(0, 1fr); } }
