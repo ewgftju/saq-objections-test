@@ -40,7 +40,7 @@ export default function RecommendationsPage({
             : role === "deputy"
               ? "Рекомендации, поступившие на согласование"
               : role === "director"
-                ? "Рекомендации и решения по исполнению, поступившие на подписание"
+                ? "Рекомендации и контроль их исполнения"
                 : "Рекомендации, направленные в ваш кабинет для исполнения"
         }
       />
@@ -64,20 +64,17 @@ export default function RecommendationsPage({
               </thead>
               <tbody>
                 {visibleRecommendations.map((recommendation, index) => (
-                  <tr key={recommendation.id}>
+                  <tr key={recommendation.id} className="recommendation-row" tabIndex={0} role="link"
+                    aria-label={`Открыть рекомендацию ${recommendation.letter?.number || recommendation.registrationNumber || index + 1}`}
+                    onClick={() => onOpenRecommendation(recommendation.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onOpenRecommendation(recommendation.id);
+                      }
+                    }}>
                     <td>
-                      <div className="recommendation-open-cell">
-                        <strong>{index + 1}</strong>
-                        <button
-                          type="button"
-                          className="recommendation-open-link"
-                          onClick={() =>
-                            onOpenRecommendation(recommendation.id)
-                          }
-                        >
-                          Открыть карточку <span>→</span>
-                        </button>
-                      </div>
+                      <strong>{index + 1}</strong>
                     </td>
                     <td>{recommendation.letter?.number || recommendation.registrationNumber || "—"}</td>
                     <td>

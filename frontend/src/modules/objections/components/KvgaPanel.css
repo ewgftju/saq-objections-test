@@ -472,6 +472,9 @@
 .rec-identities {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));margin-top:18px;gap:14px 24px;padding-top:16px;border-top:1px solid var(--line-soft);line-height:1.45;}
 .rec-identities span {display:block;color:var(--muted);font-size:13px;margin-bottom:4px;}
 .rec-print {min-width:0}
+.recommendations-registry-table .recommendation-row { cursor: pointer; }
+.recommendations-registry-table .recommendation-row:hover { background: #f1f7fa; }
+.recommendations-registry-table .recommendation-row:focus-visible { outline: 2px solid #00739c; outline-offset: -2px; }
 .rec-print .request-print-preview {max-height:62vh;overflow:auto;min-width:0;margin:12px 0 0;}
 .rec-routing .rec-print .kv-actions {justify-content:flex-start}
 .rec-routing .kv-form {min-width:0;grid-template-columns:minmax(0,1fr)}

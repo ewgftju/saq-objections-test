@@ -58,7 +58,7 @@ export function recommendationStatusLabel(
 
 export function visibleForRole(recommendation: CaseRecommendation, role: Role) {
   if (role === "demo-superuser" || role === "work") return true;
-  if (recommendation.channel === "external") return false;
+  if (recommendation.channel === "external") return role === "director";
   if (role === "deputy") return true;
   if (role === "director") return recommendation.status !== "approval";
   return (
