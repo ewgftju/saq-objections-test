@@ -10,8 +10,11 @@ import {
   syncRecommendations,
   recommendationAssignments,
   canSeeRecommendation,
+  stage,
   type RouteAction,
 } from "../services/recommendationRoute";
+import { recommendationStatusLabel } from "../recommendationPresentation";
+import { recommendationHistory } from "../services/recommendationHistory";
 
 function example(role: "kvga" | "dvga" = "kvga") {
   let s = addRecommendationExample(initialState(), role);
@@ -156,6 +159,43 @@ test("В ДВГА руководитель выбирает себя или сп
   act("dvga", { kind: "sign" });
   assert.equal(r().status, "answered");
   assert.throws(() => act("dvga-0", { kind: "recall", reason: "Исправление" }));
+});
+test("Статусы различают возврат ДАВГА и руководителя, а рабочий орган не видит внутренний возврат", () => {
+  const { act, flow, r, sync } = example("dvga");
+  const reply = { ...draft, approvers: [], signer: "dvga" };
+  act("dvga", { kind: "appoint", to: "dvga-0" });
+  assert.equal(recommendationStatusLabel(r(), "work"), "На исполнении");
+  act("dvga-0", { kind: "submit", draft: reply });
+  act("dvga", { kind: "return", reason: "Уточнить материалы" });
+  assert.equal(stage(r()), "На доработке по замечаниям руководителя");
+  assert.equal(recommendationStatusLabel(r(), "work"), "На исполнении");
+  assert.ok(flow().events.some(e => e.action === "return" && e.text.includes("Уточнить материалы")));
+  assert.ok(recommendationHistory(r(), "dvga", r().activity || [], []).some(e => e.text.includes("Уточнить материалы")));
+  assert.ok(!recommendationHistory(r(), "work", r().activity || [], []).some(e => e.text.includes("Уточнить материалы")));
+  act("dvga-0", { kind: "submit", draft: reply });
+  act("dvga", { kind: "sign" });
+  r().status = "returned";
+  r().returnReason = "Дополнить ответ";
+  sync();
+  assert.equal(stage(r()), "На доработке по замечаниям ДАВГА");
+  assert.equal(recommendationStatusLabel(r(), "work"), "На доработке");
+  act("dvga-0", { kind: "submit", draft: reply });
+  act("dvga", { kind: "return", reason: "Исправить ответ" });
+  assert.equal(stage(r()), "На доработке по замечаниям руководителя");
+  assert.equal(recommendationStatusLabel(r(), "work"), "На доработке");
+  delete flow().revisionSource;
+  assert.equal(stage(r()), "На доработке по замечаниям руководителя");
+});
+test("Замечания согласующего и отзыв исполнителя имеют отдельные статусы", () => {
+  const { act, r } = example("dvga");
+  const reply = { ...draft, approvers: ["dvga-1"], signer: "dvga" };
+  act("dvga", { kind: "appoint", to: "dvga-0" });
+  act("dvga-0", { kind: "submit", draft: reply });
+  act("dvga-1", { kind: "return", reason: "Уточнить" });
+  assert.equal(stage(r()), "На доработке по замечаниям согласующего");
+  act("dvga-0", { kind: "submit", draft: reply });
+  act("dvga-0", { kind: "recall", reason: "Поправить" });
+  assert.equal(stage(r()), "На доработке после отзыва");
 });
 for (const kind of ["recommendation", "execution"] as const) {
   test(

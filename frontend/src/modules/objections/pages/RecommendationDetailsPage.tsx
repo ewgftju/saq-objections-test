@@ -525,6 +525,13 @@ export default function RecommendationDetailsPage({
                       </time>
                     </div>
                     {event.internal && event.text && <p>{event.text}</p>}
+                    {event.type === "return" && event.text &&
+                      (event.letter?.number || recommendation.channel === "external" || (!recommendation.activity?.length && recommendation.returnedAt)) && (
+                        <div className="rec-result">
+                          <span>Причина возврата</span>
+                          <p>{event.text}</p>
+                        </div>
+                      )}
                     {event.executionResult && (
                       <div className="rec-result">
                         <span>Результат исполнения</span>

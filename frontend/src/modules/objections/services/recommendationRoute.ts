@@ -35,6 +35,7 @@ export type RecommendationFlow = Distribution & {
   draft?: Execution;
   signedBy?: string;
   lastReturn?: number;
+  revisionSource?: "davga" | "manager" | "reviewer" | "recall";
   reviewedBy?: string[];
   returnAssignment?: { owner: string; executor?: string; draft?: Execution };
   events: (Distribution["events"][number] & {
@@ -88,6 +89,18 @@ export function reviewer(f: RecommendationFlow) {
   const v = f.review;
   return v && (v.approvers[v.approved] || v.signer);
 }
+function revisionSource(r: Rec) {
+  const f = r.routing!;
+  if (f.revisionSource) return f.revisionSource;
+  // Старые карточки не содержат источник возврата: определяем его по журналу.
+  const last = [...f.events].reverse().find((event) =>
+    event.action === "return" || event.action === "recall" ||
+    event.text.startsWith("ДАВГА вернул исполнение на доработку."),
+  );
+  if (last?.action === "return") return "manager";
+  if (last?.action === "recall") return "recall";
+  return r.status === "returned" ? "davga" : "manager";
+}
 export function stage(r: Rec, actor?: string) {
   const f = r.routing;
   if (!f || !activeExecution(r)) return;
@@ -110,7 +123,13 @@ export function stage(r: Rec, actor?: string) {
     return f.review.approved < f.review.approvers.length
       ? "На согласовании"
       : "На подписании";
-  return f.revisionReason ? "На доработке" : "На исполнении";
+  if (!f.revisionReason) return "На исполнении";
+  switch (revisionSource(r)) {
+    case "davga": return "На доработке по замечаниям ДАВГА";
+    case "reviewer": return "На доработке по замечаниям согласующего";
+    case "recall": return "На доработке после отзыва";
+    default: return "На доработке по замечаниям руководителя";
+  }
 }
 function jobs(r: Rec): { actor: string; label: string; reason?: string }[] {
   const f = r.routing;
@@ -313,6 +332,7 @@ export function syncRecommendations(s: DemoState) {
     const f = r.routing;
     if (r.status === "returned" && f.lastReturn !== (r.responseVersion || 0)) {
       f.lastReturn = r.responseVersion || 0;
+      f.revisionSource = "davga";
       f.revisionReason =
         r.returnReason || "Причина возврата указана во вложении.";
       const event = r.activity?.filter((a) => a.type === "response").at(-1);
@@ -745,6 +765,7 @@ export function executeRecommendation(
       );
       f.review = { approvers: d.approvers, signer: d.signer, approved: 0 };
       delete f.revisionReason;
+      delete f.revisionSource;
       log(
         (d.approvers.length
           ? "Направлено на согласование — " +
@@ -765,6 +786,11 @@ export function executeRecommendation(
           (cmd.kind === "recall" ? actor === executor : actor === old),
       );
       if (cmd.kind === "return") rememberReview();
+      f.revisionSource = cmd.kind === "recall"
+        ? "recall"
+        : actor === f.owner || actor === f.review!.signer || !!unitById(actor)
+          ? "manager"
+          : "reviewer";
       f.revisionReason = reason;
       const msg =
         (cmd.kind === "recall"
