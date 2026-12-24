@@ -302,17 +302,10 @@ function DateRange({
   setTo: (s: string) => void;
 }) {
   return (
-    <details className="recommendation-range">
-      <summary>
-        <span>{label}</span>
-        <strong>
-          {from || to
-            ? `${from ? formatDate(from) : "…"} — ${to ? formatDate(to) : "…"}`
-            : "Выберите период"}
-        </strong>
-      </summary>
-      <div className="recommendation-range-popover">
-        <label className="field">
+    <fieldset className="recommendation-range">
+      <legend>{label}</legend>
+      <div className="recommendation-filter-dates">
+        <label>
           <span>С</span>
           <input
             type="date"
@@ -321,7 +314,7 @@ function DateRange({
             onChange={(e) => setFrom(e.target.value)}
           />
         </label>
-        <label className="field">
+        <label>
           <span>По</span>
           <input
             type="date"
@@ -331,6 +324,6 @@ function DateRange({
           />
         </label>
       </div>
-    </details>
+    </fieldset>
   );
 }
