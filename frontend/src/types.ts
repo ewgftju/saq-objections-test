@@ -210,6 +210,8 @@ export interface RecommendationActivity {
     | "response"
     | "acceptance"
     | "returnDraft"
+    | "recommendationDraft"
+    | "davgaRevision"
     | "return"
     | "executed";
   title: string;
@@ -236,6 +238,7 @@ export interface CaseRecommendation {
   status:
     | "approval"
     | "signature"
+    | "recommendation_revision"
     | "sent"
     | "answered"
     | "acceptance_approval"
@@ -243,6 +246,7 @@ export interface CaseRecommendation {
     | "acceptance_signature"
     | "return_approval"
     | "return_signature"
+    | "return_revision"
     | "returned"
     | "executed";
   answer: string;
