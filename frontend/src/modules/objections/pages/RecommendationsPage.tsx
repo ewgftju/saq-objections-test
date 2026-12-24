@@ -48,6 +48,7 @@ export default function RecommendationsPage({
     ((role === "kvga" || role === "dvga") && stage(item, actor)) ||
     recommendationStatusLabel(item, role);
   const davgaStatuses = [
+    "Черновик",
     "На согласовании",
     "На подписании",
     "Направлена",
