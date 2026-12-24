@@ -121,12 +121,7 @@ export function returnLetter(
   reason: string,
   due: string,
 ) {
-  const body = [
-    "Ответ об исполнении рекомендации № " +
-      recommendationNumber(r) +
-      " возвращается на доработку.",
-    reason.trim() || "Причина возврата указана в приложении.",
-  ]
+  const body = [reason.trim() || "Причина возврата указана в приложении."]
     .filter(Boolean)
     .join("\n");
   return {

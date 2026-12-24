@@ -1,5 +1,5 @@
 import { executorName, isDavga } from "../services/recommendationHistory";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { stage } from "../services/recommendationRoute";
 import { Button, Notice, PageHeading } from "../../../components/ui";
 import type { CaseRecommendation, Role } from "../../../types";
@@ -29,10 +29,21 @@ export default function RecommendationsPage({
   );
   const [status, setStatus] = useState("");
   const [recipient, setRecipient] = useState("");
+  const [executor, setExecutor] = useState("");
+  const authority = role === "kvga" || role === "dvga";
   const [sentFrom, setSentFrom] = useState("");
   const [sentTo, setSentTo] = useState("");
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
+  useEffect(() => {
+    setStatus("");
+    setRecipient("");
+    setExecutor("");
+    setSentFrom("");
+    setSentTo("");
+    setDueFrom("");
+    setDueTo("");
+  }, [role]);
   const statusOf = (item: CaseRecommendation) =>
     ((role === "kvga" || role === "dvga") && stage(item, actor)) ||
     recommendationStatusLabel(item, role);
@@ -64,27 +75,30 @@ export default function RecommendationsPage({
       : [...new Set(visibleRecommendations.map(statusOf))].sort((a, b) =>
           a.localeCompare(b, "ru"),
         );
-  const recipients = [
-    ...new Set(
-      visibleRecommendations.map((item) => item.recipient).filter(Boolean),
-    ),
-  ].sort((a, b) => a.localeCompare(b, "ru"));
   const within = (date: string | undefined, from: string, to: string) =>
     (!from && !to) ||
     (!!date && (!from || date >= from) && (!to || date <= to));
   const filtered = visibleRecommendations.filter(
     (item) =>
       (!status || statusOf(item) === status) &&
-      (!recipient || item.recipient === recipient) &&
+      (!recipient.trim() ||
+        item.recipient
+          .toLocaleLowerCase("ru")
+          .includes(recipient.trim().toLocaleLowerCase("ru"))) &&
+      (!executor.trim() ||
+        (item.letter?.executor || item.executor || "")
+          .toLocaleLowerCase("ru")
+          .includes(executor.trim().toLocaleLowerCase("ru"))) &&
       within(item.sentAt, sentFrom, sentTo) &&
       within(item.revisionDueDate || item.dueDate, dueFrom, dueTo),
   );
   const hasFilters = Boolean(
-    status || recipient || sentFrom || sentTo || dueFrom || dueTo,
+    status || recipient || executor || sentFrom || sentTo || dueFrom || dueTo,
   );
   const resetFilters = () => {
     setStatus("");
     setRecipient("");
+    setExecutor("");
     setSentFrom("");
     setSentTo("");
     setDueFrom("");
@@ -109,175 +123,218 @@ export default function RecommendationsPage({
         }
       />
       <>
-          <section
-            className="card recommendation-filters"
-            aria-label="Фильтры рекомендаций"
-          >
-            <div className="recommendation-filter-selects">
+        <section
+          className="card recommendation-filters"
+          aria-label="Фильтры рекомендаций"
+        >
+          <div className="recommendation-filter-selects">
+            <label className="field">
+              <span>Статус</span>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="">Все статусы</option>
+                {statuses.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Кому направлена</span>
+              <input
+                type="search"
+                placeholder="Наименование получателя"
+                value={recipient}
+                onChange={(e) => setRecipient(e.target.value)}
+              />
+            </label>
+            {role === "director" && (
               <label className="field">
-                <span>Статус</span>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="">Все статусы</option>
-                  {statuses.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
+                <span>Исполнитель рабочего органа</span>
+                <input
+                  type="search"
+                  placeholder="ФИО исполнителя"
+                  value={executor}
+                  onChange={(e) => setExecutor(e.target.value)}
+                />
               </label>
-              <label className="field">
-                <span>Кому направлена</span>
-                <select
-                  value={recipient}
-                  onChange={(e) => setRecipient(e.target.value)}
-                >
-                  <option value="">Все получатели</option>
-                  {recipients.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <fieldset>
-              <legend>Дата направления</legend>
-              <div className="recommendation-filter-dates">
-                <label>
-                  <span>С</span>
-                  <input
-                    type="date"
-                    aria-label="Дата направления с"
-                    value={sentFrom}
-                    onChange={(e) => setSentFrom(e.target.value)}
-                  />
-                </label>
-                <label>
-                  <span>По</span>
-                  <input
-                    type="date"
-                    aria-label="Дата направления по"
-                    value={sentTo}
-                    onChange={(e) => setSentTo(e.target.value)}
-                  />
-                </label>
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>Срок исполнения</legend>
-              <div className="recommendation-filter-dates">
-                <label>
-                  <span>С</span>
-                  <input
-                    type="date"
-                    aria-label="Срок исполнения с"
-                    value={dueFrom}
-                    onChange={(e) => setDueFrom(e.target.value)}
-                  />
-                </label>
-                <label>
-                  <span>По</span>
-                  <input
-                    type="date"
-                    aria-label="Срок исполнения по"
-                    value={dueTo}
-                    onChange={(e) => setDueTo(e.target.value)}
-                  />
-                </label>
-              </div>
-            </fieldset>
-            <div className="recommendation-filter-footer">
-              <span>Найдено: {filtered.length}</span>
-              <Button onClick={resetFilters} disabled={!hasFilters}>
-                Сбросить фильтры
-              </Button>
-            </div>
-          </section>
-          <section className="card">
-            <div className="table-wrap">
-              <table className="registry-table recommendations-registry-table">
-                <thead>
-                  <tr>
-                    <th>№</th>
-                    <th>Регистрационный номер</th>
-                    <th>Кому направлена</th>
-                    <th>Способ направления</th>
-                    <th>Дата направления</th>
-                    <th>Срок исполнения</th>
-                    <th>№ обращения</th>
-                    <th>Статус</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((recommendation, index) => (
-                    <tr
-                      key={recommendation.id}
-                      className="recommendation-row"
-                      tabIndex={0}
-                      role="link"
-                      aria-label={`Открыть рекомендацию ${recommendation.letter?.number || recommendation.registrationNumber || index + 1}`}
-                      onClick={() => onOpenRecommendation(recommendation.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          onOpenRecommendation(recommendation.id);
-                        }
-                      }}
-                    >
+            )}
+          </div>
+          <DateRange
+            label="Дата направления"
+            from={sentFrom}
+            to={sentTo}
+            setFrom={setSentFrom}
+            setTo={setSentTo}
+          />
+          <DateRange
+            label="Срок исполнения"
+            from={dueFrom}
+            to={dueTo}
+            setFrom={setDueFrom}
+            setTo={setDueTo}
+          />
+          <div className="recommendation-filter-footer">
+            <span>Найдено: {filtered.length}</span>
+            <Button onClick={resetFilters} disabled={!hasFilters}>
+              Сбросить фильтры
+            </Button>
+          </div>
+        </section>
+        <section className="card">
+          <div className="table-wrap">
+            <table
+              className={`registry-table recommendations-registry-table ${authority ? "rec-table-authority" : role === "director" ? "rec-table-director" : ""}`}
+            >
+              <thead>
+                <tr>
+                  <th>№</th>
+                  <th>Регистрационный номер</th>
+                  {!authority && (
+                    <>
+                      <th>Кому направлена</th>
+                      <th>Способ направления</th>
+                    </>
+                  )}
+                  {role === "director" && <th>Исполнитель рабочего органа</th>}
+                  <th>Дата направления</th>
+                  <th>Срок исполнения</th>
+                  {!authority && <th>№ обращения</th>}
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((recommendation, index) => (
+                  <tr
+                    key={recommendation.id}
+                    className="recommendation-row"
+                    tabIndex={0}
+                    role="link"
+                    aria-label={`Открыть рекомендацию ${recommendation.letter?.number || recommendation.registrationNumber || index + 1}`}
+                    onClick={() => onOpenRecommendation(recommendation.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onOpenRecommendation(recommendation.id);
+                      }
+                    }}
+                  >
+                    <td>
+                      <strong>{index + 1}</strong>
+                    </td>
+                    <td>
+                      {recommendation.letter?.number ||
+                        recommendation.registrationNumber ||
+                        "—"}
+                    </td>
+                    {!authority && (
+                      <>
+                        <td>
+                          {recommendation.recipient}
+                          {isDavga(role) && recommendation.routing && (
+                            <small className="subline">
+                              Исполнитель —{" "}
+                              {executorName(recommendation) || "не назначен"}
+                            </small>
+                          )}
+                        </td>
+                        <td>
+                          {recommendation.channel === "external"
+                            ? recommendation.deliveryPath || "Другая система"
+                            : "Кабинет SAQ"}
+                        </td>
+                      </>
+                    )}
+                    {role === "director" && (
                       <td>
-                        <strong>{index + 1}</strong>
-                      </td>
-                      <td>
-                        {recommendation.letter?.number ||
-                          recommendation.registrationNumber ||
+                        {recommendation.letter?.executor ||
+                          recommendation.executor ||
                           "—"}
                       </td>
-                      <td>
-                        {recommendation.recipient}
-                        {isDavga(role) && recommendation.routing && (
-                          <small className="subline">
-                            Исполнитель —{" "}
-                            {executorName(recommendation) || "не назначен"}
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        {recommendation.channel === "external"
-                          ? recommendation.deliveryPath || "Другая система"
-                          : "Кабинет SAQ"}
-                      </td>
-                      <td>
-                        {recommendation.sentAt
-                          ? formatDate(recommendation.sentAt)
-                          : "—"}
-                      </td>
-                      <td>
-                        {formatDate(
-                          recommendation.revisionDueDate ||
-                            recommendation.dueDate,
-                        )}
-                      </td>
-                      <td>{recommendation.caseReference}</td>
-                      <td>
-                        <span
-                          className={`badge ${recommendationStatusTone(recommendation.status)}`}
-                        >
-                          {statusOf(recommendation)}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          {filtered.length === 0 && (
-            <Notice>{visibleRecommendations.length === 0 ? "Рекомендаций пока нет." : "По выбранным фильтрам рекомендации не найдены."}</Notice>
-          )}
-        </>
+                    )}
+                    <td>
+                      {recommendation.sentAt
+                        ? formatDate(recommendation.sentAt)
+                        : "—"}
+                    </td>
+                    <td>
+                      {formatDate(
+                        recommendation.revisionDueDate ||
+                          recommendation.dueDate,
+                      )}
+                    </td>
+                    {!authority && <td>{recommendation.caseReference}</td>}
+                    <td>
+                      <span
+                        className={`badge ${recommendationStatusTone(recommendation.status)}`}
+                      >
+                        {statusOf(recommendation)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {filtered.length === 0 && (
+          <Notice>
+            {visibleRecommendations.length === 0
+              ? "Рекомендаций пока нет."
+              : "По выбранным фильтрам рекомендации не найдены."}
+          </Notice>
+        )}
+      </>
     </>
+  );
+}
+
+function DateRange({
+  label,
+  from,
+  to,
+  setFrom,
+  setTo,
+}: {
+  label: string;
+  from: string;
+  to: string;
+  setFrom: (s: string) => void;
+  setTo: (s: string) => void;
+}) {
+  return (
+    <details className="recommendation-range">
+      <summary>
+        <span>{label}</span>
+        <strong>
+          {from || to
+            ? `${from ? formatDate(from) : "…"} — ${to ? formatDate(to) : "…"}`
+            : "Выберите период"}
+        </strong>
+      </summary>
+      <div className="recommendation-range-popover">
+        <label className="field">
+          <span>С</span>
+          <input
+            type="date"
+            aria-label={`${label} с`}
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          <span>По</span>
+          <input
+            type="date"
+            aria-label={`${label} по`}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </label>
+      </div>
+    </details>
   );
 }

@@ -14,7 +14,7 @@ import {
   returnLetter,
 } from "../services/recommendationLetters";
 import { useMemo, useState } from "react";
-import { Button, Modal, PageHeading } from "../../../components/ui";
+import { Button, Modal, Notice, PageHeading } from "../../../components/ui";
 import { ROLES } from "../../../data/constants";
 import type {
   CaseDocument,
@@ -97,6 +97,9 @@ export default function RecommendationDetailsPage({
   onRoute?: (cmd: RouteAction) => Promise<void>;
 }) {
   const [responseOpen, setResponseOpen] = useState(false);
+  const [detailsTab, setDetailsTab] = useState<"history" | "documents">(
+    "history",
+  );
   const [returnOpen, setReturnOpen] = useState(false);
   const [printReturn, setPrintReturn] = useState(false);
   const [reason, setReason] = useState("");
@@ -144,10 +147,12 @@ export default function RecommendationDetailsPage({
     ["sent", "returned"].includes(recommendation.status);
   const canReview = isWork && recommendation.status === "answered";
   const canApprove =
-    (role === "deputy" || isDemo) &&
-    ["approval", "acceptance_approval", "return_approval"].includes(
-      recommendation.status,
-    ) || ((role === "director" || isDemo) && recommendation.status === "acceptance_director_approval");
+    ((role === "deputy" || isDemo) &&
+      ["approval", "acceptance_approval", "return_approval"].includes(
+        recommendation.status,
+      )) ||
+    ((role === "director" || isDemo) &&
+      recommendation.status === "acceptance_director_approval");
   const canSign =
     (role === "director" || isDemo) &&
     ["signature", "acceptance_signature", "return_signature"].includes(
@@ -209,6 +214,13 @@ export default function RecommendationDetailsPage({
   const executor = executorName(recommendation);
   const showPerson = isDavga(role) && managed && routing;
   const recipientTitle = managed === "dvga" ? "ДВГА" : "КВГА";
+  const docEvents = timeline.filter(
+    (event) =>
+      event.letter ||
+      event.files?.length ||
+      (recommendation.channel === "external" &&
+        ["created", "response", "return"].includes(event.type)),
+  );
   return (
     <>
       <PageHeading
@@ -369,95 +381,158 @@ export default function RecommendationDetailsPage({
         </div>
       </section>
       <section className="card recommendation-timeline-card">
-        <div className="card-head">
-          <div>
-            <h3>Хронология исполнения</h3>
+        <div
+          className="request-modal-tabs rec-detail-tabs"
+          role="tablist"
+          aria-label="Материалы рекомендации"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={detailsTab === "history"}
+            className={detailsTab === "history" ? "active" : ""}
+            onClick={() => setDetailsTab("history")}
+          >
+            Хронология исполнения
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={detailsTab === "documents"}
+            className={detailsTab === "documents" ? "active" : ""}
+            onClick={() => setDetailsTab("documents")}
+          >
+            Документы
+          </button>
+        </div>
+        {detailsTab === "documents" && (
+          <div className="rec-documents-list">
+            {docEvents.length === 0 && <Notice>Документов пока нет.</Notice>}
+            {docEvents.map((event) => (
+              <div className="rec-document-card" key={event.id}>
+                <div>
+                  <strong>{event.title}</strong>
+                  <span>
+                    {formatDate(event.letter?.date || event.date)} ·{" "}
+                    {event.letter?.number
+                      ? `№ ${event.letter.number}`
+                      : recommendation.channel === "external" &&
+                          event.type === "created" &&
+                          recommendation.registrationNumber
+                        ? `№ ${recommendation.registrationNumber}`
+                        : recommendation.channel === "external" &&
+                            /^(?:Входящий|Исходящий) № (.+?)\.(?:\s|$)/.test(
+                              event.text,
+                            )
+                          ? `№ ${event.text.match(/^(?:Входящий|Исходящий) № (.+?)\.(?:\s|$)/)?.[1]}`
+                          : "Номер не указан"}
+                  </span>
+                </div>
+                {event.letter && (
+                  <RecommendationPrint
+                    letter={event.letter}
+                    label="Печатная форма"
+                  />
+                )}
+                {event.files?.map((file, i) => (
+                  <a
+                    key={i}
+                    download={file.filename || file.name}
+                    href={file.dataUrl}
+                  >
+                    {file.filename || file.name}
+                  </a>
+                ))}
+              </div>
+            ))}
           </div>
-        </div>
-        <div className="recommendation-timeline">
-          {timeline.map((event, index) => {
-            const files = event.files || [];
-            const printLabel =
-              event.letter?.kind === "execution"
-                ? "Печатная форма ответа"
-                : event.letter?.isReturn
-                  ? "Печатная форма возврата"
-                  : "Печатная форма рекомендации";
-            return (
-              <article
-                className={`recommendation-event ${event.type}`}
-                key={event.id}
-              >
-                <div className="recommendation-event-marker">
-                  {timeline.length - index}
-                </div>
-                <div className="recommendation-event-body">
-                  <div className="recommendation-event-head">
-                    <div>
-                      <h4>{event.title}</h4>
-                      <span>{event.actor}</span>
-                    </div>
-                    <time>
-                      {formatDate(event.date)} {event.time}
-                    </time>
+        )}
+        {detailsTab === "history" && (
+          <div className="recommendation-timeline">
+            {timeline.map((event, index) => {
+              const files = event.files || [];
+              const printLabel =
+                event.letter?.kind === "execution"
+                  ? "Печатная форма ответа"
+                  : event.letter?.isReturn
+                    ? "Печатная форма возврата"
+                    : "Печатная форма рекомендации";
+              return (
+                <article
+                  className={`recommendation-event ${event.type}`}
+                  key={event.id}
+                >
+                  <div className="recommendation-event-marker">
+                    {timeline.length - index}
                   </div>
-                  {event.text && <p>{event.text}</p>}
-                  {(event.letter || files.length > 0) && (
-                    <div className="rec-doc-group">
-                      {event.letter && (
-                        <div className="rec-doc-row">
-                          <span>
-                            {event.letter.number
-                              ? "№ " +
-                                event.letter.number +
-                                " от " +
-                                formatDate(event.letter.date || event.date)
-                              : "Проект документа"}
-                          </span>
-                          <RecommendationPrint
-                            letter={event.letter}
-                            label={printLabel}
-                          />
-                        </div>
-                      )}
-                      {files.map((file, i) => (
-                        <div className="rec-doc-row" key={i}>
-                          <span>
-                            Приложение {files.length > 1 ? i + 1 : ""}
-                          </span>
-                          <a
-                            download={file.filename || file.name}
-                            href={file.dataUrl}
-                          >
-                            {file.filename || file.name}
-                          </a>
-                        </div>
-                      ))}
+                  <div className="recommendation-event-body">
+                    <div className="recommendation-event-head">
+                      <div>
+                        <h4>{event.title}</h4>
+                        <span>{event.actor}</span>
+                      </div>
+                      <time>
+                        {formatDate(event.date)} {event.time}
+                      </time>
                     </div>
-                  )}
-                  {event.executionResult && (
-                    <div className="recommendation-event-fact">
-                      <span>Результат исполнения</span>
-                      <strong>{event.executionResult}</strong>
-                    </div>
-                  )}
-                  {event.dueDate && (
-                    <div className="recommendation-event-fact">
-                      <span>
-                        {event.type === "returnDraft"
-                          ? "Предлагаемый срок исполнения"
-                          : event.type === "return"
-                            ? "Новый срок исполнения"
-                            : "Срок исполнения"}
-                      </span>
-                      <strong>{formatDate(event.dueDate)}</strong>
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                    {event.text && <p>{event.text}</p>}
+                    {(event.letter || files.length > 0) && (
+                      <div className="rec-doc-group">
+                        {event.letter && (
+                          <div className="rec-doc-row">
+                            <span>
+                              {event.letter.number
+                                ? "№ " +
+                                  event.letter.number +
+                                  " от " +
+                                  formatDate(event.letter.date || event.date)
+                                : "Проект документа"}
+                            </span>
+                            <RecommendationPrint
+                              letter={event.letter}
+                              label={printLabel}
+                            />
+                          </div>
+                        )}
+                        {files.map((file, i) => (
+                          <div className="rec-doc-row" key={i}>
+                            <span>
+                              Приложение {files.length > 1 ? i + 1 : ""}
+                            </span>
+                            <a
+                              download={file.filename || file.name}
+                              href={file.dataUrl}
+                            >
+                              {file.filename || file.name}
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {event.executionResult && (
+                      <div className="recommendation-event-fact">
+                        <span>Результат исполнения</span>
+                        <strong>{event.executionResult}</strong>
+                      </div>
+                    )}
+                    {event.dueDate && (
+                      <div className="recommendation-event-fact">
+                        <span>
+                          {event.type === "returnDraft"
+                            ? "Предлагаемый срок исполнения"
+                            : event.type === "return"
+                              ? "Новый срок исполнения"
+                              : "Срок исполнения"}
+                        </span>
+                        <strong>{formatDate(event.dueDate)}</strong>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
       {responseOpen && (
         <Modal
