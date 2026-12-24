@@ -538,6 +538,7 @@ function RecommendationStatusPanel({
   const labels: Record<CaseRecommendation["status"], string> = {
     approval: "На согласовании",
     signature: "На подписании",
+    recommendation_revision: "На доработке у рабочего органа",
     sent: "Направлена",
     answered: "Ответ получен",
     acceptance_approval: "Принятие на согласовании",
@@ -545,6 +546,7 @@ function RecommendationStatusPanel({
     acceptance_signature: "Принятие на подписании",
     return_approval: "Возврат на согласовании",
     return_signature: "Возврат на подписании",
+    return_revision: "На доработке у рабочего органа",
     executed: "Исполнена",
     returned: "Возвращена на доработку",
   };

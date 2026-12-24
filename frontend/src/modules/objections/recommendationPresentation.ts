@@ -7,6 +7,7 @@ export const RECOMMENDATION_STATUS_LABELS: Record<
 > = {
   approval: "На согласовании",
   signature: "На подписании",
+  recommendation_revision: "На доработке у рабочего органа",
   sent: "Направлена",
   answered: "Ответ получен",
   acceptance_approval: "Принятие на согласовании",
@@ -14,13 +15,14 @@ export const RECOMMENDATION_STATUS_LABELS: Record<
   acceptance_signature: "Принятие на подписании",
   return_approval: "Возврат на согласовании",
   return_signature: "Возврат на подписании",
+  return_revision: "На доработке у рабочего органа",
   executed: "Исполнена",
   returned: "Возвращена на доработку",
 };
 
 export function recommendationStatusTone(status: CaseRecommendation["status"]) {
   if (status === "executed") return "green";
-  if (["returned", "return_approval", "return_signature"].includes(status))
+  if (["returned", "return_approval", "return_signature", "recommendation_revision", "return_revision"].includes(status))
     return "amber";
   return "blue";
 }
@@ -72,7 +74,7 @@ export function visibleForRole(recommendation: CaseRecommendation, role: Role) {
   if (role === "deputy") return true;
   if (role === "director") return recommendation.status !== "approval";
   return (
-    !["approval", "signature"].includes(recommendation.status) &&
+    !["approval", "signature", "recommendation_revision"].includes(recommendation.status) &&
     (recommendationRecipientRole(recommendation) === role ||
       recommendation.recipient === ROLES[role])
   );

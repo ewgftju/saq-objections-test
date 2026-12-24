@@ -33,6 +33,10 @@ export function currentAction(r: Rec, role: Role, actor?: string) {
         return "Заместитель директора ДАВГА должен согласовать рекомендацию.";
       case "signature":
         return "Директор ДАВГА должен подписать рекомендацию.";
+      case "recommendation_revision":
+        return "Рабочий орган должен доработать проект рекомендации и повторно направить его на согласование.";
+      case "return_revision":
+        return "Рабочий орган должен доработать проект возврата и повторно направить его на согласование.";
       case "acceptance_approval":
         return "Заместитель директора ДАВГА должен согласовать принятие исполнения.";
       case "acceptance_director_approval":
@@ -127,7 +131,7 @@ export function recommendationHistory(
     );
   const created = events.find((a) => a.type === "created");
   const sent = events.find((a) => a.type === "signed");
-  const pending = ["approval", "signature"].includes(r.status);
+  const pending = ["approval", "signature", "recommendation_revision"].includes(r.status);
   const external = r.channel === "external";
   const route = davga ? [] : r.routing?.events || [];
   const internal = (index: number) => {
@@ -198,11 +202,23 @@ export function recommendationHistory(
       case "created":
         if (!davga) break;
         if (pending || external) {
-          row.text = r.text;
-          row.letter = outgoing;
+          row.text = event.letter?.body || r.text;
+          row.letter = event.letter || outgoing;
           row.files = files("attachment", event.id);
         }
         rows.push(row);
+        break;
+      case "recommendationDraft":
+        if (davga) {
+          row.files = files("attachment", event.id);
+          rows.push(row);
+        }
+        break;
+      case "davgaRevision":
+        if (davga) {
+          row.internal = true;
+          rows.push(row);
+        }
         break;
       case "signed":
         row.text = r.text;
@@ -211,7 +227,7 @@ export function recommendationHistory(
           row.actor = "ДАВГА";
         }
         row.letter = outgoing;
-        row.files = files("attachment", created?.id);
+        row.files = files("attachment", events.filter(e => e.type === "recommendationDraft").at(-1)?.id || created?.id);
         row.dueDate = created?.dueDate || r.originalDueDate || r.dueDate;
         rows.push(row);
         break;
@@ -232,7 +248,7 @@ export function recommendationHistory(
           if (davga) {
             row.title = "Проект возврата направлен на согласование";
             if (
-              ["return_approval", "return_signature"].includes(r.status) &&
+              ["return_approval", "return_signature", "return_revision"].includes(r.status) &&
               event ===
                 events
                   .filter(
