@@ -23,10 +23,7 @@ import type {
   Role,
 } from "../../../types";
 import { formatDate } from "../../../utils/dateFormat";
-import {
-  recommendationRecipientRole,
-  recommendationStatusTone,
-} from "../recommendationPresentation";
+import { recommendationRecipientRole } from "../recommendationPresentation";
 
 import { EXECUTION_RESULT_OPTIONS } from "../recommendationPresentation";
 import { letterPerson, person, unitById } from "../services/authorityDirectory";
@@ -36,7 +33,7 @@ import {
   type RouteAction,
 } from "../services/recommendationRoute";
 import { RecommendationPanel } from "../components/RecommendationPanel";
-import { recommendationStatuses } from "../services/recommendationStatuses";
+import { recommendationStatuses, recommendationStatusTones } from "../services/recommendationStatuses";
 import { registeredRecommendationDocumentNumber } from "../services/registeredRecommendationDocuments";
 import { revisionDraft } from "../services/recommendationDavgaRevision";
 
@@ -241,6 +238,7 @@ export default function RecommendationDetailsPage({
     : undefined;
   const recipientTitle = managed === "dvga" ? "ДВГА" : "КВГА";
   const statuses = recommendationStatuses(recommendation, role, actor);
+  const statusTones = recommendationStatusTones(recommendation, role, actor);
   const docEvents = timeline.flatMap(event => {
     const number = registeredRecommendationDocumentNumber(recommendation, event);
     return number ? [{ event, number }] : [];
@@ -259,8 +257,8 @@ export default function RecommendationDetailsPage({
       <section className="recommendation-page-head">
         <div>
           <div className="recommendation-statuses">
-            <div><span>Статус рекомендации</span><strong className={`badge ${recommendationStatusTone(recommendation.status)}`}>{statuses.recommendation}</strong></div>
-            <div><span>Внутренний статус</span><strong className={`badge ${recommendationStatusTone(recommendation.status)}`}>{statuses.internal}</strong></div>
+            <div><span>Статус рекомендации</span><strong className={`badge ${statusTones.recommendation}`}>{statuses.recommendation}</strong></div>
+            <div><span>Внутренний статус</span><strong className={`badge ${statusTones.internal}`}>{statuses.internal}</strong></div>
           </div>
           {showPerson && (
             <div className="rec-identities">
