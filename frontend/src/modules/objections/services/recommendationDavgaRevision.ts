@@ -21,7 +21,11 @@ export function recipientCanSeeRecommendationDocument(
 ) {
   const events = r.activity || [];
   if (d.kind === "recommendation-attachment") {
-    if (["approval", "signature", "recommendation_revision"].includes(r.status))
+    if (
+      ["draft", "approval", "signature", "recommendation_revision"].includes(
+        r.status,
+      )
+    )
       return false;
     const source = [...events]
       .reverse()
@@ -54,7 +58,9 @@ export function recipientCanSeeRecommendationDocument(
 }
 
 export function revisionDraft(r: CaseRecommendation) {
-  const recommendation = r.status === "recommendation_revision";
+  const recommendation = ["draft", "recommendation_revision"].includes(
+    r.status,
+  );
   return [...(r.activity || [])]
     .reverse()
     .find((e) =>
@@ -62,6 +68,70 @@ export function revisionDraft(r: CaseRecommendation) {
         ? e.type === "recommendationDraft" || e.type === "created"
         : e.type === "returnDraft",
     );
+}
+
+export function recallDavgaRecommendation(
+  state: DemoState,
+  id: string,
+  role: Role,
+) {
+  const s = structuredClone(state);
+  const r = s.recommendations.find((item) => item.id === id);
+  if (!r || (role !== "work" && role !== "demo-superuser"))
+    throw Error("Отозвать рекомендацию может только рабочий орган");
+  if (
+    r.channel === "external" ||
+    r.sentAt ||
+    !["approval", "signature"].includes(r.status)
+  )
+    throw Error("Рекомендацию можно отозвать только до подписания");
+  const c = s.cases.find((item) => item.id === r.caseId);
+  if (!c) throw Error("Обращение не найдено");
+  const recipientRole = r.status === "approval" ? "deputy" : "director";
+  const original = r.activity?.find((event) => event.type === "created");
+  if (original && !original.letter)
+    original.letter =
+      r.letter ||
+      outgoingLetter(c, r.recipientRole || r.recipient, r.text, r.executor);
+  r.status = "draft";
+  const eventId = `${r.id}-activity-${(r.activity?.length || 0) + 1}`;
+  const title = "Рекомендация отозвана рабочим органом";
+  (r.activity ??= []).push({
+    id: eventId,
+    date: s.date,
+    actor: ROLES[role],
+    type: "davgaRevision",
+    title,
+    text: "Проект отозван и сохранён как черновик.",
+  });
+  c.history.push({
+    date: s.date,
+    actor: ROLES[role],
+    title,
+    text: "Проект отозван и сохранён как черновик.",
+  });
+  for (const notice of s.notifications) {
+    if (
+      notice.recommendationId === r.id &&
+      notice.recipientRole === recipientRole &&
+      !notice.read &&
+      notice.kind === "recommendation" &&
+      /согласован|подписа/i.test(notice.text)
+    )
+      notice.read = true;
+  }
+  s.notifications.push({
+    id: `${eventId}-recall`,
+    recommendationId: r.id,
+    caseId: r.caseId,
+    recipient: ROLES[recipientRole],
+    recipientRole,
+    date: s.date,
+    read: false,
+    kind: "recommendation",
+    text: `Рабочий орган отозвал проект рекомендации по обращению № ${r.caseReference}.`,
+  });
+  return s;
 }
 
 export function returnDavgaDraft(
@@ -141,11 +211,15 @@ export function resubmitDavgaDraft(
 ) {
   const s = structuredClone(state);
   const r = s.recommendations.find((item) => item.id === id);
-  if (!r || !["recommendation_revision", "return_revision"].includes(r.status))
+  if (
+    !r ||
+    !["draft", "recommendation_revision", "return_revision"].includes(r.status)
+  )
     throw Error("Проект больше не находится на доработке");
   if (role !== "work" && role !== "demo-superuser")
     throw Error("Доработать проект может только рабочий орган");
-  const recommendation = r.status === "recommendation_revision";
+  const wasDraft = r.status === "draft";
+  const recommendation = wasDraft || r.status === "recommendation_revision";
   const c = s.cases.find((item) => item.id === r.caseId);
   if (!c) throw Error("Обращение не найдено");
   const previous = revisionDraft(r);
@@ -192,7 +266,9 @@ export function resubmitDavgaDraft(
     r.status = "approval";
   } else r.status = "return_approval";
   const title = recommendation
-    ? "Проект рекомендации повторно направлен на согласование"
+    ? wasDraft
+      ? "Черновик рекомендации направлен на согласование"
+      : "Проект рекомендации повторно направлен на согласование"
     : "Проект возврата повторно направлен на согласование";
   (r.activity ??= []).push({
     id: eventId,
