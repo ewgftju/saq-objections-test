@@ -5,6 +5,7 @@ export const RECOMMENDATION_STATUS_LABELS: Record<
   CaseRecommendation["status"],
   string
 > = {
+  draft: "Черновик",
   approval: "На согласовании",
   signature: "На подписании",
   recommendation_revision: "На доработке у рабочего органа",
@@ -74,7 +75,7 @@ export function visibleForRole(recommendation: CaseRecommendation, role: Role) {
   if (role === "deputy") return true;
   if (role === "director") return recommendation.status !== "approval";
   return (
-    !["approval", "signature", "recommendation_revision"].includes(recommendation.status) &&
+    !["draft", "approval", "signature", "recommendation_revision"].includes(recommendation.status) &&
     (recommendationRecipientRole(recommendation) === role ||
       recommendation.recipient === ROLES[role])
   );

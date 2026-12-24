@@ -6,6 +6,7 @@ import {
   returnDavgaDraft,
   resubmitDavgaDraft,
   recipientCanSeeRecommendationDocument,
+  recallDavgaRecommendation,
 } from "../services/recommendationDavgaRevision";
 import {
   registerReturn,
@@ -16,6 +17,79 @@ import {
   recommendationStatusLabel,
   visibleForRole,
 } from "../recommendationPresentation";
+
+for (const status of ["approval", "signature"] as const) {
+  test(`Рабочий орган отзывает проект на этапе ${status} и повторно направляет его`, () => {
+    let state = addRecommendationExample(initialState(), "dvga");
+    let r = state.recommendations.at(-1)!;
+    r.status = status;
+    delete r.sentAt;
+    r.activity = r.activity!.filter((e) => e.type === "created");
+    const id = r.id;
+    const created = r.activity![0];
+    const c = state.cases.find((item) => item.id === r.caseId)!;
+    c.documents.push({
+      name: "акт.txt",
+      kind: "recommendation-attachment",
+      text: "приложение",
+      date: state.date,
+      author: "Рабочий орган",
+      dataUrl: "data:text/plain;base64,YQ==",
+      recommendationId: id,
+      recommendationActivityId: created.id,
+    });
+    const pendingRole = status === "approval" ? "deputy" : "director";
+    state.notifications.push({
+      id: "pending-davga",
+      caseId: r.caseId,
+      recommendationId: id,
+      recipient: "Согласующий",
+      recipientRole: pendingRole,
+      date: state.date,
+      read: false,
+      kind: "recommendation",
+      text: "Документ направлен на согласование и подписание",
+    });
+    assert.throws(() => recallDavgaRecommendation(state, id, "director"));
+    state = recallDavgaRecommendation(state, id, "work");
+    r = state.recommendations.find((item) => item.id === id)!;
+    assert.equal(r.status, "draft");
+    assert.equal(recommendationStatusLabel(r, "work"), "Черновик");
+    assert.equal(visibleForRole(r, "dvga"), false);
+    assert.ok(state.notifications.find((n) => n.id === "pending-davga")?.read);
+    assert.ok(
+      state.notifications.some(
+        (n) =>
+          n.recipientRole === pendingRole && n.text.includes("отозвал проект"),
+      ),
+    );
+    assert.ok(
+      recommendationHistory(r, "work", r.activity!, c.documents).some((e) =>
+        e.title.includes("отозвана рабочим органом"),
+      ),
+    );
+    assert.throws(() => recallDavgaRecommendation(state, id, "work"));
+    state = resubmitDavgaDraft(state, id, "work", {
+      text: "Исправленный текст",
+      dueDate: "2026-10-10",
+      recipientRole: "dvga",
+      keep: [0],
+      files: [],
+    });
+    r = state.recommendations.find((item) => item.id === id)!;
+    assert.equal(r.status, "approval");
+    assert.equal(r.letter?.body, "Исправленный текст");
+    assert.ok(
+      state.cases
+        .find((item) => item.id === r.caseId)!
+        .documents.some(
+          (d) =>
+            d.name === "акт.txt" &&
+            d.recommendationActivityId === r.activity!.at(-1)!.id,
+        ),
+    );
+  });
+}
 
 test("Получателю видны приложения только подписанной редакции", () => {
   const state = addRecommendationExample(initialState(), "dvga");

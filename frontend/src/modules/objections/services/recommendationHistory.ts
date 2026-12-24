@@ -29,6 +29,8 @@ export function currentAction(r: Rec, role: Role, actor?: string) {
   if (!activeExecution(r)) {
     if (!davga) return "ДАВГА рассматривает ответ об исполнении.";
     switch (r.status) {
+      case "draft":
+        return "Рабочий орган может отредактировать черновик рекомендации и направить его на согласование.";
       case "approval":
         return "Заместитель директора ДАВГА должен согласовать рекомендацию.";
       case "signature":
@@ -131,7 +133,7 @@ export function recommendationHistory(
     );
   const created = events.find((a) => a.type === "created");
   const sent = events.find((a) => a.type === "signed");
-  const pending = ["approval", "signature", "recommendation_revision"].includes(r.status);
+  const pending = ["draft", "approval", "signature", "recommendation_revision"].includes(r.status);
   const external = r.channel === "external";
   const route = davga ? [] : r.routing?.events || [];
   const internal = (index: number) => {

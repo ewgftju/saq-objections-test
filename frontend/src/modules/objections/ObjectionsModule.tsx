@@ -2,7 +2,7 @@ import { LetterPreview } from "./components/RecommendationPrint";
 import { assignOutgoingNumber, registerReturn, returnLetter } from "./services/recommendationLetters";
 import { canSeeRecommendation, executeRecommendation, recommendationAssignments, routedRole, responsible, notifyDavgaRecommendationResponse } from "./services/recommendationRoute";
 import { staffLabel } from "./services/authorityDirectory";
-import { returnDavgaDraft, resubmitDavgaDraft, recipientCanSeeRecommendationDocument } from "./services/recommendationDavgaRevision";
+import { returnDavgaDraft, resubmitDavgaDraft, recallDavgaRecommendation, recipientCanSeeRecommendationDocument } from "./services/recommendationDavgaRevision";
 import { visibleForRole, recommendationRecipientRole } from "./recommendationPresentation";
 import AuthorityAssignments from "./pages/AuthorityAssignments";
 import { draftAttachments } from "./components/KvgaReview";
@@ -1950,6 +1950,11 @@ export default function ObjectionsModule() {
     model.commit(next, "Документ возвращён рабочему органу на доработку");
   }
 
+  function recallRecommendationDraft(id: string) {
+    const next = recallDavgaRecommendation(model.state, id, model.role);
+    model.commit(next, "Рекомендация отозвана и сохранена как черновик");
+  }
+
   async function resubmitDavgaRecommendationDraft(id: string, data: { text: string; dueDate: string; recipientRole?: import("../../types").Role; keep: number[]; files: File[] }) {
     const files = await readActionAttachments(data.files);
     const next = resubmitDavgaDraft(model.state, id, model.role, { ...data, files: files.map(({file, dataUrl}) => ({name:file.name, dataUrl})) });
@@ -2583,6 +2588,7 @@ export default function ObjectionsModule() {
               onApprove={approveRecommendation}
               onSign={signRecommendation}
               onReturnDavgaDraft={returnDavgaRecommendationDraft}
+              onRecallRecommendation={recallRecommendationDraft}
               onResubmitDavgaDraft={resubmitDavgaRecommendationDraft}
             />
           ) : (

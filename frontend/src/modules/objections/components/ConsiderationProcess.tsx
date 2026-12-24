@@ -536,6 +536,7 @@ function RecommendationStatusPanel({
 }) {
   if (!recommendations.length) return null;
   const labels: Record<CaseRecommendation["status"], string> = {
+    draft: "Черновик",
     approval: "На согласовании",
     signature: "На подписании",
     recommendation_revision: "На доработке у рабочего органа",
